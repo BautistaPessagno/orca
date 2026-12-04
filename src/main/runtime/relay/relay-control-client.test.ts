@@ -408,7 +408,13 @@ class FakeControlSocket extends EventEmitter {
   }
 }
 
-function scriptedControl(options: { closeWithAck?: boolean; issuedAtOffsetMs?: number } = {}): {
+function scriptedControl(
+  options: {
+    closeWithAck?: boolean
+    issuedAtOffsetMs?: number
+    onOneshotRequest?: ConstructorParameters<typeof RelayControlClient>[0]['onOneshotRequest']
+  } = {}
+): {
   client: RelayControlClient
   socket: FakeControlSocket
   onClose: ReturnType<typeof vi.fn>
@@ -489,6 +495,7 @@ function scriptedControl(options: { closeWithAck?: boolean; issuedAtOffsetMs?: n
     onConnectionOpen: vi.fn(),
     onDrain: vi.fn(),
     onClose,
+    ...(options.onOneshotRequest ? { onOneshotRequest: options.onOneshotRequest } : {}),
     createSocket: () => socket as unknown as WebSocket
   })
   queueMicrotask(() => socket.emit('open'))
@@ -583,6 +590,25 @@ describe('RelayControlClient scripted-socket lifecycle', () => {
     expect(socket.readyState).toBe(1)
     expect(onClose).not.toHaveBeenCalled()
     warn.mockRestore()
+  })
+
+  it('hands a Watch one-shot to its handler and sends the reply on the same control', async () => {
+    const sent: Record<string, unknown>[] = []
+    const { client, socket } = scriptedControl({
+      onOneshotRequest: (message, reply) => {
+        reply({ type: 'oneshot-response', reqId: message.reqId, status: 200, body: { v: 1 } })
+        return message.type === 'oneshot-request'
+      }
+    })
+    await client.connect()
+    socket.script = (message) => sent.push(message)
+
+    socket.deliver({ type: 'oneshot-request', reqId: 'req-1', body: { v: 1, wid: 'w' } })
+
+    expect(sent).toEqual([
+      { type: 'oneshot-response', reqId: 'req-1', status: 200, body: { v: 1 } }
+    ])
+    expect(client.isLive()).toBe(true)
   })
 
   it('still tears down a malformed (non-JSON) control frame', async () => {

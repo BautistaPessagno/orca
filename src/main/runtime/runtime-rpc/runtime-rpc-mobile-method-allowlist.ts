@@ -268,6 +268,7 @@ export const MOBILE_RPC_METHOD_ALLOWLIST = new Set([
   'ui.get',
   'ui.recordFeatureInteraction',
   'ui.set',
+  'watch.enroll',
   'worktree.activate',
   'worktree.create',
   'worktree.forceDeleteBranch',

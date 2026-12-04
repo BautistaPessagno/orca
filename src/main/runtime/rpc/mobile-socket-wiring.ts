@@ -55,6 +55,8 @@ type MobileSocketWiringOptions = {
   onReady?: (socket: AuthenticatedMobileSocket) => void
   // Why: stale keys and missing registry entries both fail before RPC can explain the re-pair action.
   onUnpairedDeviceAuthFailure?: (metadata: MobileSocketTransportMetadata) => void
+  // Why: relay control and direct HTTP both carry Watch one-shots; the wiring is what both share.
+  watchOneshot?: (body: unknown) => Promise<{ status: number; body: unknown }>
 }
 
 function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
@@ -66,6 +68,7 @@ function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
 }
 
 export class MobileSocketWiring {
+  readonly watchOneshot: ((body: unknown) => Promise<{ status: number; body: unknown }>) | null
   private readonly deviceRegistry: DeviceRegistry
   private readonly e2eeKeypair: E2EEKeypair
   private readonly onText: MobileSocketWiringOptions['onText']
@@ -87,6 +90,7 @@ export class MobileSocketWiring {
     this.onClose = options.onClose
     this.onReady = options.onReady
     this.onUnpairedDeviceAuthFailure = options.onUnpairedDeviceAuthFailure
+    this.watchOneshot = options.watchOneshot ?? null
   }
 
   attachTransport(

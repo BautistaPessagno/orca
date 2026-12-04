@@ -65,6 +65,17 @@ export const RelayDrainMessageSchema = z
   })
   .strict()
 
+// Why: Watch one-shot over the relay; the body is the sealed envelope, opaque to the relay.
+export const RelayOneshotRequestMessageSchema = z
+  .object({
+    type: z.literal('oneshot-request'),
+    reqId: OpaqueIdSchema,
+    body: z.unknown()
+  })
+  .strict()
+
+export type RelayOneshotRequestMessage = z.infer<typeof RelayOneshotRequestMessageSchema>
+
 export const RelayPingMessageSchema = z
   .object({ type: z.literal('ping'), t: EpochMsSchema })
   .strict()

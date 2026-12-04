@@ -2,6 +2,7 @@ import type WebSocket from 'ws'
 import type { E2EEKeypair } from '../e2ee-keypair'
 import { CloudRelayTransport } from '../rpc/relay-transport'
 import type { MobileSocketWiring } from '../rpc/mobile-socket-wiring'
+import { answerRelayOneshot } from './relay-oneshot-answer'
 import { RelayControlClient } from './relay-control-client'
 import type {
   RelayConnectionOpenMessage,
@@ -194,6 +195,8 @@ export class RelayControlOrigin {
         : {}),
       onConnectionOpen: (message) => this.openConnection(message),
       onDrain: (message) => this.options.onDrain(this, message),
+      onOneshotRequest: (message, reply) =>
+        answerRelayOneshot(message, this.options.mobileSocketWiring.watchOneshot, reply),
       onClose: (code) => {
         this.controls.delete(control)
         const timer = this.retiredControlTimers.get(control)
