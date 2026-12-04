@@ -40,8 +40,6 @@ export function watchStateForAgentRow(row: RuntimeWorktreeAgentRow): WatchAgentS
       return 'working'
     case 'done':
       return 'done'
-    default:
-      return 'idle'
   }
 }
 
