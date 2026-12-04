@@ -8,6 +8,8 @@ import type { DeviceRegistry } from '../device-registry'
 import type { E2EEKeypair } from '../e2ee-keypair'
 import { UnpairedDeviceAuthThrottle } from '../rpc/unpaired-device-auth-throttle'
 import { MobileSocketWiring } from '../rpc/mobile-socket-wiring'
+import { createRuntimeWatchService } from '../watch/runtime-watch-service'
+import { createWatchOneshotHttpRoute } from '../watch/watch-oneshot-http-route'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
 import {
   formatWsEndpoint,
@@ -78,11 +80,19 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       if (!pairingIdentity.ok) {
         this.deviceRegistry = null
         this.e2eeKeypair = null
+        this.watchService = null
         this.pairingInitializationFailure = pairingIdentity.failure
       } else {
         this.deviceRegistry = pairingIdentity.deviceRegistry
         this.e2eeKeypair = pairingIdentity.e2eeKeypair
         this.pairingInitializationFailure = null
+        this.watchService = createRuntimeWatchService({
+          runtime: this.runtime,
+          dispatcher: this.dispatcher,
+          userDataPath: this.userDataPath,
+          deviceRegistry: pairingIdentity.deviceRegistry,
+          keypair: () => this.e2eeKeypair
+        })
         try {
           const host = this.resolveInitialWebSocketBindHost()
           const { transport, endpoint } = await this.startWebSocketTransport({
@@ -174,6 +184,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       host: options.host,
       port: options.port,
       staticRoot: this.webClientRoot,
+      ...(this.watchService
+        ? { httpRoute: createWatchOneshotHttpRoute(this.watchService.handler) }
+        : {}),
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
       ...(options.preferPinnedPort ? { preferPinnedPort: true } : {})
     })
@@ -226,6 +239,11 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         )
       },
       onBinary: (socket, bytes) => this.handleWebSocketBinaryMessage(bytes, socket.ws),
+      // Why: read at call time; start() replaces the service while the wiring outlives it.
+      watchOneshot: async (body) => {
+        const handler = this.watchService?.handler
+        return handler ? handler.handle(body) : { status: 503, body: { error: 'unavailable' } }
+      },
       onReady: () => {
         // Why: first authenticated mobile/remote client (direct WS and
         // cloud relay both attach here) starts path-candidate tracking.

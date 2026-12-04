@@ -1,0 +1,15 @@
+{
+  "name": "@orca/expo-watch-connectivity",
+  "version": "0.0.1",
+  "private": true,
+  "description": "WatchConnectivity bridge that hands the Orca Watch app its host credentials",
+  "homepage": "https://github.com/stablyai/orca/tree/main/mobile/packages/expo-watch-connectivity",
+  "license": "MIT",
+  "author": "Orca contributors",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "peerDependencies": {
+    "expo": "*",
+    "react-native": "*"
+  }
+}

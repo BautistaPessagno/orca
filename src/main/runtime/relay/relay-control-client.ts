@@ -41,6 +41,8 @@ type RelayControlClientOptions = {
   onConnectionOpen: (message: RelayConnectionOpenMessage) => void
   onDrain: (message: RelayDrainMessage) => void
   onClose: (code: number) => void
+  // Why: returns true when it owned the frame (a Watch one-shot); the reply rides this control.
+  onOneshotRequest?: (message: Record<string, unknown>, reply: (payload: object) => void) => boolean
   createSocket?: (url: string, relayJwt: string) => WebSocket
   connectDeadlineMs?: number
   silenceLimitMs?: number
@@ -217,6 +219,11 @@ export class RelayControlClient {
     const connection = RelayConnectionOpenMessageSchema.safeParse(message)
     if (connection.success && this.state === 'active') {
       this.options.onConnectionOpen(connection.data)
+      return
+    }
+    if (
+      this.options.onOneshotRequest?.(message, (reply) => this.socket?.send(JSON.stringify(reply)))
+    ) {
       return
     }
     const drain = RelayDrainMessageSchema.safeParse(message)

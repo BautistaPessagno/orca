@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/mobile-relay-credential-contract'
 import { fingerprintAuthenticatedPairingCredential } from '../rpc/orchestration-mutation-executor'
 import type { AuthenticatedMobileSocket } from '../rpc/mobile-socket-wiring'
-import type { RpcRequest, RpcResponse } from '../rpc/core'
+import type { RpcRequest, RpcResponse, WatchEnrollmentRpcContext } from '../rpc/core'
 import type { WebSocketTransport } from '../rpc/ws-transport'
 import type { DeviceScope } from '../device-registry'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
@@ -27,6 +27,16 @@ function injectDeviceScope(response: string, scope: DeviceScope): string {
 }
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcRequestAdmission {
+  private watchEnrollmentFor(device: {
+    deviceId: string
+    scope: DeviceScope
+  }): WatchEnrollmentRpcContext | undefined {
+    const watchService = this.watchService
+    return watchService && device.scope === 'mobile'
+      ? { enroll: (name) => watchService.enroll(device.deviceId, name) }
+      : undefined
+  }
+
   // Why: WebSocket dispatch is streaming (multiple responses) and auths via per-device tokens, not the shared token.
   protected async handleWebSocketMessage(
     rawMessage: string,
@@ -148,6 +158,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcRequestAdmission {
               }
             : undefined,
         pairing: pairingContext,
+        watchEnrollment: this.watchEnrollmentFor(device),
         signal: abortRegistration?.signal,
         sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>

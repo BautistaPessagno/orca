@@ -30,6 +30,7 @@ import { createRelayReadiness } from './relay-readiness.js'
 import { createRelayTokenVerifier, readBearer } from './relay-token-verifier.js'
 import { closeRelayWebSocket } from './relay-websocket-close.js'
 import { ProcessQueuedByteBudget } from './splice-forwarder.js'
+import { handleOneshotHttp } from './oneshot-http-route.js'
 
 // A malformed percent-escape in the request target must be a client error, never a URIError
 // thrown out of the `upgrade` listener (which is uncaught and kills the process).
@@ -144,6 +145,10 @@ export function createRelayServer(
   const observedFetch: typeof app.fetch = async (...args) => {
     const startedAt = performance.now()
     try {
+      if (config.role === 'cell') {
+        const oneshot = await handleOneshotHttp(args[0], (hostId, body) => sessions.oneshot(hostId, body))
+        if (oneshot) return oneshot
+      }
       return await app.fetch(...args)
     } finally {
       observability.recordHttp(performance.now() - startedAt)

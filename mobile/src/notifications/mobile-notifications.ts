@@ -1,4 +1,5 @@
 import type { RpcClient } from '../transport/rpc-client'
+import { forwardWatchRefreshHint } from '../watch/watch-credential-sync'
 // Re-exported so the existing importers (and their vi.mock paths) keep working.
 export {
   ensureNotificationPermissions,
@@ -85,6 +86,8 @@ export function subscribeToDesktopNotifications(client: RpcClient, hostId: strin
     const epochAtDelivery = session.lastDeliveredEpoch
     if (type === 'notification') {
       await showLocalNotification(event as NotificationEvent, hostId)
+      // Why: no APNs here; this is the Watch's only cue to refresh its complication and list.
+      forwardWatchRefreshHint(hostId, (event as NotificationEvent).source)
     } else {
       await dismissLocalNotification(event as DismissNotificationEvent, hostId)
     }

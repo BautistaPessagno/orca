@@ -33,6 +33,7 @@ import type { RelayRuntimeObserver } from './relay-observability.js'
 import type { PendingHostDataReservation } from './relay-connection-ledger.js'
 import { closeRelayWebSocket } from './relay-websocket-close.js'
 import { ProcessQueuedByteBudget, wireSplice } from './splice-forwarder.js'
+import { RelayOneshotForwarder, type OneshotOutcome } from './oneshot-forwarder.js'
 
 // Peer-supplied close reasons are logged; keep them printable and short.
 function printableCloseReason(reason: Buffer | string): string {
@@ -137,6 +138,7 @@ export class HostSessionRegistry {
   // later would otherwise find nothing to explain its rejection with.
   private readonly hostCloseReasons = new HostCloseReasonMemory(() => this.now())
   private draining = false
+  private readonly oneshots: RelayOneshotForwarder
 
   constructor(
     private readonly config: RelayConfig,
@@ -146,7 +148,9 @@ export class HostSessionRegistry {
     private readonly queuedByteBudget: ProcessQueuedByteBudget,
     private readonly observer: RelayRuntimeObserver,
     private readonly now: () => number = Date.now
-  ) {}
+  ) {
+    this.oneshots = new RelayOneshotForwarder(now)
+  }
 
   async acceptClient(
     socket: WebSocket,
@@ -264,6 +268,22 @@ export class HostSessionRegistry {
         }
       }
     })
+  }
+
+  /** Forwards a sealed Watch one-shot to the host's live control socket on this cell. */
+  oneshot(relayHostId: string, body: unknown): Promise<OneshotOutcome> {
+    const session = [...this.sessions.values()].find(
+      (candidate) =>
+        candidate.relayHostId === relayHostId &&
+        candidate.state === 'active' &&
+        candidate.socket?.readyState === candidate.socket?.OPEN
+    )
+    const socket = session?.socket
+    if (!session || !socket || this.draining) {
+      // Why: 404, not 503 — the Watch asks its phone for a fresh cell URL rather than retrying here.
+      return Promise.resolve({ status: 404, body: { error: 'host_not_on_cell' } })
+    }
+    return this.oneshots.forward(relayHostId, (message) => socket.send(message), body)
   }
 
   async acceptHostData(
@@ -854,6 +874,10 @@ export class HostSessionRegistry {
           session.lastPongAt = this.now()
           return
         }
+        if (parsed.type === 'oneshot-response') {
+          this.oneshots.resolve(session.relayHostId, parsed)
+          return
+        }
         if (parsed.type === 'auth-refresh') {
           // Close the socket the message arrived on: after a rebind,
           // session.socket already points at the successor.
@@ -871,6 +895,7 @@ export class HostSessionRegistry {
     })
     socket.once('close', () => {
       if (session.socket !== socket || session.state === 'closed') return
+      this.oneshots.failHost(session.relayHostId)
       session.socket = null
       session.state = session.regionalDrainAttemptId ? 'drain-only' : 'orphaned'
       if (session.heartbeatTimer) clearInterval(session.heartbeatTimer)
