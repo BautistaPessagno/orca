@@ -79,6 +79,7 @@
     },
     "plugins": [
       "expo-router",
+      "@bacons/apple-targets",
       "./plugins/android-respect-rotation-lock.js",
       [
         "expo-splash-screen",

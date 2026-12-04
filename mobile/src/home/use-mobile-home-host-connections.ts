@@ -7,6 +7,7 @@ import { selectHomeAutoConnectHostIds } from '../transport/home-host-auto-connec
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState, HostCatalogEntry, HostProfile } from '../transport/types'
 import { useAllHostClients } from '../transport/use-all-host-clients'
+import { listenForWatchEnrollRequests, syncWatchForHost } from '../watch/watch-credential-sync'
 import {
   fetchHomeHostWorktreeInfo,
   type HostWorktreeInfoSetter
@@ -33,7 +34,8 @@ type Setters = {
 
 function wireMobileHomeHostSubscriptions(
   entry: { hostId: string; client: RpcClient; state: ConnectionState },
-  setters: Setters
+  setters: Setters,
+  host: HostProfile | undefined
 ): () => void {
   let unsubscribeNotifications: (() => void) | null = null
   let unsubscribeAccounts: (() => void) | null = null
@@ -42,6 +44,9 @@ function wireMobileHomeHostSubscriptions(
     const reconnected = refetchGate.observe(state)
     if (state === 'connected') {
       unsubscribeNotifications ??= subscribeToDesktopNotifications(entry.client, entry.hostId)
+      if (host) {
+        void syncWatchForHost(entry.client, host)
+      }
       unsubscribeAccounts ??= entry.client.subscribe('accounts.subscribe', null, (payload) => {
         if (!payload || typeof payload !== 'object') {
           return
@@ -131,11 +136,28 @@ export function useMobileHomeHostConnections(
       if (!subscriptionsRef.current.has(entry.hostId)) {
         subscriptionsRef.current.set(entry.hostId, {
           client: entry.client,
-          cleanup: wireMobileHomeHostSubscriptions(entry, activeSetters)
+          cleanup: wireMobileHomeHostSubscriptions(
+            entry,
+            activeSetters,
+            hosts.find((host) => host.id === entry.hostId)
+          )
         })
       }
     }
-  }, [allClients, setAccounts, setStats, setTaskProviders, setWorktreeInfo])
+  }, [allClients, hosts, setAccounts, setStats, setTaskProviders, setWorktreeInfo])
+
+  // Why: the Watch asks again after a host refused its token (e.g. the phone re-paired).
+  useEffect(
+    () =>
+      listenForWatchEnrollRequests((hostId) => {
+        const host = hosts.find((candidate) => candidate.id === hostId)
+        const entry = allClients.find((candidate) => candidate.hostId === hostId)
+        if (host && entry?.state === 'connected') {
+          void syncWatchForHost(entry.client, host, { force: true })
+        }
+      }),
+    [allClients, hosts]
+  )
 
   useEffect(() => {
     const subscriptions = subscriptionsRef.current
