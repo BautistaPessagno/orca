@@ -1,3 +1,7 @@
+import {
+  ENROLL_WATCH_METHOD,
+  EnrollWatchParamsSchema
+} from '../../../../../shared/remote-runtime/pairing/watch-enrollment-contract'
 import { SHARE_SELF } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
 import {
@@ -133,6 +137,18 @@ export const PAIRING_METHODS = [
         throw new Error('device_key_registration_unavailable')
       }
       return ctx.deviceSelf.registerDeviceKey(params)
+    }
+  }),
+  defineMethod({
+    name: ENROLL_WATCH_METHOD,
+    permission: 'device-self',
+    share: 'not-shared',
+    params: EnrollWatchParamsSchema,
+    handler: (params, ctx) => {
+      if (!ctx.deviceSelf?.enrollWatch) {
+        throw new Error('watch_enrollment_unavailable')
+      }
+      return ctx.deviceSelf.enrollWatch(params)
     }
   }),
   defineMethod({

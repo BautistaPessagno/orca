@@ -93,7 +93,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
                 ),
               exchangePairingTicket: (params) =>
                 exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
-              ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
+              ...this.desktopAccountSelf(device, authenticatedSocket.connectionId),
+              ...this.phoneWatchSelf(device)
             }
           : undefined,
       pairingDirectEndpoints:

@@ -1,4 +1,8 @@
 import type {
+  EnrollWatchParams,
+  EnrollWatchResult
+} from '../../../shared/remote-runtime/pairing/watch-enrollment-contract'
+import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
 } from '../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
@@ -60,6 +64,8 @@ import type {
 export type DeviceSelfRpcContext = {
   registerDeviceKey(params: RegisterDeviceKeyParams): RegisterDeviceKeyResult
   exchangePairingTicket(params: ExchangePairingTicketParams): ExchangePairingTicketResult
+  /** Present only for a phone's own pairing. */
+  enrollWatch?(params: EnrollWatchParams): EnrollWatchResult
   /** A paired desktop's claimed Orca account; ignored for any other device. */
   declareOrcaAccount(
     account: DeclareOrcaAccountParams['account'],

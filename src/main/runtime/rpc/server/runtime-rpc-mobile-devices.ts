@@ -1,3 +1,4 @@
+import { enrollPhoneWatch } from './runtime-rpc-watch-enrollment'
 import type {
   RelayDeviceBinding,
   RelayRevokeOutboxItem
@@ -235,6 +236,20 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
       orcaAccount: () => this.declaredDesktopClients.accountOf(connectionId),
       clientInstanceId: () => this.declaredDesktopClients.instanceOf(connectionId)
     }
+  }
+
+  /** Only a phone's own pairing can enroll its Watch. */
+  protected phoneWatchSelf(
+    device: Pick<DeviceEntry, 'deviceId' | 'scope'>
+  ): Pick<DeviceSelfRpcContext, 'enrollWatch'> {
+    return device.scope === 'mobile'
+      ? {
+          enrollWatch: (params) =>
+            enrollPhoneWatch(this.deviceRegistry, this.e2eeKeypair, device.deviceId, params, () =>
+              this.announcePairedDevicesChanged()
+            )
+        }
+      : {}
   }
 
   /** Make the syncing installation's phones under `parentDeviceId` exactly `phones`; dropped ones are

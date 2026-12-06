@@ -1124,6 +1124,7 @@
     "pairing.createOffer",
     "pairing.delegatedMobileDevice.createOffer",
     "pairing.delegatedMobileDevice.sync",
+    "pairing.enrollWatch",
     "pairing.getDirectEndpoints",
     "pairing.listDevices",
     "pairing.revokeDevice",
