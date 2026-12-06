@@ -11,6 +11,13 @@ import { deriveHostFingerprint } from '../notifications/payload-identity/push-ho
 import { watchUsagePaceSchema, type WatchHost } from './watch-contract'
 import { watchGatewayEnabled } from './watch-gateway-availability'
 import { startWatchGateway, type WatchLiveHost } from './watch-gateway-live'
+import {
+  enrollWatchOnHost,
+  readWatchDirectHosts,
+  rememberWatchKey,
+  type WatchDirectHost,
+  type WatchDirectRouteSource
+} from './watch-direct-enrollment'
 
 function watchConnection(state: ConnectionState): WatchHost['connection'] {
   if (state === 'connected') {
@@ -34,7 +41,11 @@ export function WatchGatewayHost() {
   const openRouteRef = useRef(openNotificationRoute)
   const usagePace = useRef<ReturnType<typeof watchUsagePaceSchema.parse> | undefined>(undefined)
   const enabled = watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity)
-  const [catalog, setCatalog] = useState<{ id: string; name: string; fingerprint?: string }[]>([])
+  const [catalog, setCatalog] = useState<
+    (WatchDirectRouteSource & { name: string; fingerprint?: string })[]
+  >([])
+  // Routes the Watch uses when its phone is out of reach; republished with every snapshot.
+  const direct = useRef<WatchDirectHost[]>([])
   const clients = useAllHostClients(enabled ? catalog.map((host) => host.id) : [])
   const gatewayRef = useRef<ReturnType<typeof startWatchGateway> | null>(null)
   const catalogRef = useRef(catalog)
@@ -90,7 +101,9 @@ export function WatchGatewayHost() {
             hosts.map((host) => ({
               id: host.id,
               name: host.personalName?.trim() || host.name.trim() || host.id,
-              fingerprint: deriveHostFingerprint(host.publicKeyB64) ?? undefined
+              fingerprint: deriveHostFingerprint(host.publicKeyB64) ?? undefined,
+              endpoint: host.endpoint,
+              ...(host.relay ? { relay: host.relay } : {})
             }))
           )
         })
@@ -114,7 +127,8 @@ export function WatchGatewayHost() {
         native?.updateContext(
           plainSnapshot({
             ...snapshot,
-            ...(usagePace.current ? { usagePace: usagePace.current } : {})
+            ...(usagePace.current ? { usagePace: usagePace.current } : {}),
+            direct: direct.current
           })
         )
       },
@@ -133,7 +147,16 @@ export function WatchGatewayHost() {
         if (!native) {
           return () => {}
         }
-        const subscription = native.addListener('onCommand', onCommand)
+        const subscription = native.addListener('onCommand', (event) => {
+          // The Watch's key for direct requests; handled here so the gateway contract stays as is.
+          const { command, replyToken } = event
+          if (command.type === 'enroll' && typeof command.publicKey === 'string') {
+            void rememberWatchKey(command.publicKey).then(() => enrollConnectedHosts())
+            native.sendReply(replyToken, { v: 1, id: command.id, ok: true })
+            return
+          }
+          onCommand(event)
+        })
         native.start()
         return () => subscription.remove()
       },
@@ -159,8 +182,22 @@ export function WatchGatewayHost() {
     }
   }, [enabled])
 
+  function enrollConnectedHosts(): void {
+    const connected = clientsRef.current.filter((entry) => entry.state === 'connected')
+    void Promise.all(connected.map((entry) => enrollWatchOnHost(entry.hostId, entry.client)))
+      .then(() => readWatchDirectHosts(catalogRef.current))
+      .then((hosts) => {
+        direct.current = hosts
+        gatewayRef.current?.setHosts(linkedHosts())
+      })
+      .catch(() => {})
+  }
+
   useEffect(() => {
     gatewayRef.current?.setHosts(linkedHosts())
+    if (enabled) {
+      enrollConnectedHosts()
+    }
   }, [catalog, clients])
 
   return null
