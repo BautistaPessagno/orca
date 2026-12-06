@@ -56,7 +56,36 @@ async function call(
 
 const listPending = { ts: NOW, rid: 'rid-0000000000000001', method: 'agentPrompt.listPending' }
 
+// Sealed and signed by the Watch's DirectOneshotEnvelope.swift (CryptoKit) with fixed keys.
+const SWIFT_SEALED = {
+  hostSecretKey: Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+  watchPublicKeyB64: 'C7w0aldmfDgBIL2cf9flHSxf3+o3zS9b9AWyxr9vLXg=',
+  request: {
+    v: 1,
+    epk: 'ja/P7q6QRe6aeNeKmfzzLneB5EHrBzCWw0K44tzDthI=',
+    kid: 'watch-1',
+    nonce: 'uDqAImhSUL3Ieu65',
+    ct: '0vHkeDfouma+X1HSWd/i2um6RcslWs5CFRdhQBiNcmNSoIgim7ZiST7EM2M8aSmQ14FCyIeY0bVuZjHCxlHx92KfNfH/iH2LSGq7/aXkwcRPkmcUazw0c4Y3ey3KchzvshjztquILUioYc6zJhaX/m8XqzYuexKrTgLilPQGkm8dakF1Rn1R0C8WZLeBPklU991jGTskSDae1NH2WGnC/IjPPpU4TGOdGDKW9PTRzIecotcypT73Z7siZiwLOc13/p1ZgGHO1zyPvkNT9mWS6jIJwgtJNaSpsF9umijj3OQql/cH99CQXrty6Q=='
+  }
+}
+
 describe('SealedOneshotHandler', () => {
+  it('accepts a request the Watch sealed and signed in Swift', async () => {
+    const dispatch = vi.fn(async () => ({ ok: true as const, result: {} }))
+    const handler = new SealedOneshotHandler({
+      keypair: () => ({
+        publicKey: nacl.scalarMult.base(SWIFT_SEALED.hostSecretKey),
+        secretKey: SWIFT_SEALED.hostSecretKey
+      }),
+      signer: () => ({ deviceId: 'watch-1', watchPublicKeyB64: SWIFT_SEALED.watchPublicKeyB64 }),
+      dispatch,
+      now: () => NOW
+    })
+
+    expect((await handler.handle(SWIFT_SEALED.request)).status).toBe(200)
+    expect(dispatch).toHaveBeenCalledWith('agentPrompt.listPending', {}, expect.anything())
+  })
+
   it('runs a signed request from an enrolled Watch once, and refuses its replay', async () => {
     const { handler, dispatch } = setup()
 
