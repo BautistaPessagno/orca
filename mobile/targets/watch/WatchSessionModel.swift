@@ -85,7 +85,9 @@ final class WatchSessionModel: ObservableObject {
         launch: launch,
         snapshot: cache.read(),
         cache: cache,
-        send: { command in await phone.send(command) },
+        send: { command in
+          await DirectWatchLink.shared.send(command, phone: phone, base: cache.read())
+        },
         nextId: { UUID().uuidString }
       )
       model.attach(phone)

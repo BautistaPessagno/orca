@@ -11,7 +11,9 @@ module.exports = (config) => {
     ['OrcaAppGroup', `group.${bundleId}`],
     ['WKCompanionAppBundleIdentifier', bundleId],
     ['WKRunsIndependentlyOfCompanionApp', false],
-    ['CFBundleURLTypes', [{ CFBundleURLSchemes: ['orca-watch'] }]]
+    ['CFBundleURLTypes', [{ CFBundleURLSchemes: ['orca-watch'] }]],
+    // Direct requests reach a Mac's LAN listener over plain http; the payload is sealed end to end.
+    ['NSAppTransportSecurity', { NSAllowsLocalNetworking: true }]
   ])
   return {
     type: 'watch',

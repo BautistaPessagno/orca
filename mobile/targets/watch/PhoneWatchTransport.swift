@@ -66,11 +66,16 @@ final class PhoneWatchTransport: NSObject, WCSessionDelegate {
   ) {
     let issue = Self.setupIssue(for: (error as? WCError)?.code)
     if activationState == .activated {
+      DirectWatchLink.shared.enrollWithPhone()
       sessionCompanionAppInstalledDidChange(session)
       deliver(context: session.receivedApplicationContext)
     } else {
       report(issue)
     }
+  }
+
+  func sessionReachabilityDidChange(_ session: WCSession) {
+    DirectWatchLink.shared.enrollWithPhone()
   }
 
   func sessionCompanionAppInstalledDidChange(_ session: WCSession) {
@@ -96,6 +101,7 @@ final class PhoneWatchTransport: NSObject, WCSessionDelegate {
   }
 
   private func deliver(context: [String: Any]) {
+    DirectWatchLink.shared.update(context: context)
     guard let snapshot = WatchContext.snapshot(from: context) else { return }
     let reportSnapshot = onSnapshot
     Task { @MainActor in reportSnapshot?(snapshot) }
