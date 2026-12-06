@@ -1,4 +1,5 @@
 import type WebSocket from 'ws'
+import type { RelayOneshotResponse } from './relay-oneshot-answer'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import type { RelayConnectionOpenMessage, RelayDrainMessage } from './relay-control-protocol'
 
@@ -16,6 +17,11 @@ export type RelayControlClientOptions = {
   onDrain: (message: RelayDrainMessage) => void
   onClose: (code: number) => void
   onPendingChanged?: () => void
+  /** True when it owned the frame (a sealed one-shot); the reply goes back on this control. */
+  onOneshotRequest?: (
+    message: Record<string, unknown>,
+    reply: (response: RelayOneshotResponse) => void
+  ) => boolean
   createSocket?: (url: string, relayJwt: string) => WebSocket
   connectDeadlineMs?: number
   /** Arms the path-stall detector (two-path failover); unset keeps liveness exactly as before. */

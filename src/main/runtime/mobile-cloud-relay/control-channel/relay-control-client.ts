@@ -218,6 +218,11 @@ export class RelayControlClient {
       this.options.onConnectionOpen(connection.data)
       return
     }
+    if (
+      this.options.onOneshotRequest?.(message, (reply) => this.socket?.send(JSON.stringify(reply)))
+    ) {
+      return
+    }
     const drain = RelayDrainMessageSchema.safeParse(message)
     if (drain.success) {
       this.state = 'draining'

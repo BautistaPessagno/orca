@@ -1,3 +1,4 @@
+import { RelayOneshotForwarder, type OneshotOutcome } from './oneshot-forwarder.js'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
 import { RELAY_DEFAULT_REGION, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
@@ -300,6 +301,7 @@ type ReregistrationEntry = { key: string; generation: number; attempts: number; 
 
 export class HostSessionRegistry {
   private readonly sessions = new Map<string, HostSession>()
+  private readonly oneshots = new RelayOneshotForwarder()
   private readonly pendingConnOwners = new Map<string, HostSession>()
   private readonly activationQueues = new Map<string, Promise<void>>()
   // Outlive 30s orphan grace so phones can explain a signed-out host’s absence minutes later.
@@ -465,6 +467,18 @@ export class HostSessionRegistry {
     this.memoryConfirmations = new MemoryResumeConfirmations(store, now, (error) =>
       this.recordRenewalFailure(error)
     )
+  }
+
+  /** A sealed one-shot request for this cell's live control; 404 sends the client to its phone for a fresh cell. */
+  oneshot(relayHostId: string, body: unknown): Promise<OneshotOutcome> {
+    const session = [...this.sessions.values()].find(
+      (candidate) => candidate.relayHostId === relayHostId && candidate.state === 'active'
+    )
+    const socket = session?.socket
+    if (!socket || socket.readyState !== socket.OPEN || this.draining) {
+      return Promise.resolve({ status: 404, body: { error: 'host_not_on_cell' } })
+    }
+    return this.oneshots.forward(relayHostId, (message) => socket.send(message), body)
   }
 
   // Reserve mode is only ever a cell's, and only while its applied switch says so.
@@ -2241,6 +2255,10 @@ export class HostSessionRegistry {
           this.recordControlRtt(session, parsed.t)
           return
         }
+        if (parsed.type === 'oneshot-response') {
+          this.oneshots.resolve(session.relayHostId, parsed)
+          return
+        }
         if (parsed.type === 'auth-refresh') {
           // Close the socket the message arrived on: after a rebind,
           // session.socket already points at the successor.
@@ -2262,6 +2280,7 @@ export class HostSessionRegistry {
     })
     socket.once('close', () => {
       if (session.socket !== socket || session.state === 'closed') return
+      this.oneshots.failHost(session.relayHostId)
       session.socket = null
       session.state = session.regionalDrainAttemptId ? 'drain-only' : 'orphaned'
       if (session.heartbeatTimer) clearInterval(session.heartbeatTimer)

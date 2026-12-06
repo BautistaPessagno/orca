@@ -88,6 +88,13 @@ export const RelayConnectionOpenMessageSchema = lazyZodSchema(() =>
     .strict()
 )
 
+// A sealed one-shot request (Apple Watch); the body is opaque to the relay.
+export const RelayOneshotRequestMessageSchema = lazyZodSchema(() =>
+  z
+    .object({ type: z.literal('oneshot-request'), reqId: OpaqueIdSchema, body: z.unknown() })
+    .strict()
+)
+
 export const RelayDrainMessageSchema = lazyZodSchema(() =>
   z
     .object({
