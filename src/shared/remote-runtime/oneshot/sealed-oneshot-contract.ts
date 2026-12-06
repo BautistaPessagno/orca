@@ -25,7 +25,16 @@ export type SealedOneshotResponse = {
   ct: string
 }
 
-/** What the sealed request carries once opened. `rid` is unique per request. */
+export const SEALED_ONESHOT_PATH = '/v1/oneshot'
+
+/** The opened envelope: `body` is the exact JSON the sender signed, so nothing is re-serialized. */
+export type SealedOneshotSignedRequest = {
+  body: string
+  /** Ed25519 over sha256(epk || utf8(body)), purpose `oneshot` (device-key-proof). */
+  sig: string
+}
+
+/** What `body` carries. `rid` is unique per request. */
 export type SealedOneshotPlainRequest = {
   ts: number
   rid: string

@@ -19,6 +19,8 @@ export type SealedOneshotHostKeypair = { publicKey: Uint8Array; secretKey: Uint8
 
 export type OpenedSealedOneshot = {
   kid: string
+  /** The sender's ephemeral key; a signature over the body binds to it. */
+  epk: Buffer
   /** Seals the reply; only this request's sender can open it. */
   key: Buffer
   plaintext: string
@@ -107,7 +109,7 @@ export function openSealedOneshotRequest(
   }
   const key = deriveSealedOneshotKey(shared, ephemeral, host.publicKey)
   const plaintext = open(key, request.nonce, request.ct, SEALED_ONESHOT_REQUEST_AAD)
-  return plaintext === null ? null : { kid: request.kid, key, plaintext }
+  return plaintext === null ? null : { kid: request.kid, epk: ephemeral, key, plaintext }
 }
 
 export function sealSealedOneshotResponse(key: Buffer, plaintext: string): SealedOneshotResponse {
@@ -119,8 +121,10 @@ export function sealSealedOneshotRequest(input: {
   kid: string
   hostPublicKey: Uint8Array
   plaintext: string
+  /** A signed body must name this key, so a signing client chooses it first. */
+  ephemeral?: nacl.BoxKeyPair
 }): { request: SealedOneshotRequest; key: Buffer } {
-  const ephemeral = nacl.box.keyPair()
+  const ephemeral = input.ephemeral ?? nacl.box.keyPair()
   const shared = nacl.scalarMult(ephemeral.secretKey, new Uint8Array(input.hostPublicKey))
   const key = deriveSealedOneshotKey(shared, ephemeral.publicKey, input.hostPublicKey)
   return {
