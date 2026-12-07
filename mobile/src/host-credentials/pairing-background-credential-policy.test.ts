@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { pairingCredentialAvailableWhileLocked } from '../../../mobile/src/host-credentials/pairing-keychain-accessibility'
+import { pairingCredentialAvailableWhileLocked } from './pairing-keychain-accessibility'
 
 it('limits locked-phone access to paired sends and encrypted reply recovery', () => {
   expect(pairingCredentialAvailableWhileLocked('orca.host-token.paired-host', 'ios')).toBe(true)

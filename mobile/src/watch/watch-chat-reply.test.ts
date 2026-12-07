@@ -28,7 +28,7 @@ it('keeps an open Home thread address and sends exactly once when its owner chan
   }
 
   let live = 'old-session'
-  const attempts: Array<{ sessionId: string; clientOperationId: string }> = []
+  const attempts: { sessionId: string; clientOperationId: string }[] = []
   const client: RpcClient = {
     async sendRequest(method, params) {
       let result: unknown

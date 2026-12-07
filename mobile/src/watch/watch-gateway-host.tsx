@@ -33,17 +33,17 @@ export function WatchGatewayHost() {
   const openNotificationRoute = useOpenNotificationRoute()
   const openRouteRef = useRef(openNotificationRoute)
   const usagePace = useRef<ReturnType<typeof watchUsagePaceSchema.parse> | undefined>(undefined)
-  openRouteRef.current = openNotificationRoute
   const enabled = watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity)
-  const [catalog, setCatalog] = useState<Array<{ id: string; name: string; fingerprint?: string }>>(
-    []
-  )
+  const [catalog, setCatalog] = useState<{ id: string; name: string; fingerprint?: string }[]>([])
   const clients = useAllHostClients(enabled ? catalog.map((host) => host.id) : [])
   const gatewayRef = useRef<ReturnType<typeof startWatchGateway> | null>(null)
   const catalogRef = useRef(catalog)
   const clientsRef = useRef(clients)
-  catalogRef.current = catalog
-  clientsRef.current = clients
+  useEffect(() => {
+    openRouteRef.current = openNotificationRoute
+    catalogRef.current = catalog
+    clientsRef.current = clients
+  })
 
   function linkedHosts(): WatchLiveHost[] {
     const linked = new Map(catalogRef.current.map((host) => [host.id, host]))

@@ -67,15 +67,15 @@ export type WatchSnapshotTerminal = {
 
 export type WatchSnapshotInput = {
   now: number
-  hosts: ReadonlyArray<WatchHost>
-  chats: ReadonlyArray<WatchSnapshotChat>
-  terminals: ReadonlyArray<WatchSnapshotTerminal>
-  items?: ReadonlyArray<WatchSnapshotItem>
-  prompts: ReadonlyArray<WatchPrompt>
-  feed: ReadonlyArray<WatchFeedItem>
-  bots?: ReadonlyArray<WatchBot>
-  needsYou?: ReadonlyArray<WatchNeed>
-  usage?: ReadonlyArray<WatchUsage>
+  hosts: readonly WatchHost[]
+  chats: readonly WatchSnapshotChat[]
+  terminals: readonly WatchSnapshotTerminal[]
+  items?: readonly WatchSnapshotItem[]
+  prompts: readonly WatchPrompt[]
+  feed: readonly WatchFeedItem[]
+  bots?: readonly WatchBot[]
+  needsYou?: readonly WatchNeed[]
+  usage?: readonly WatchUsage[]
 }
 
 export function clipWatchText(value: string | undefined, limit: number): string | undefined {
@@ -91,7 +91,7 @@ export function clipWatchText(value: string | undefined, limit: number): string 
   return trimmed.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
 }
 
-function firstText(values: Array<string | undefined>, fallback: string): string {
+function firstText(values: (string | undefined)[], fallback: string): string {
   for (const value of values) {
     const clipped = clipWatchText(value, 500)
     if (clipped) {
@@ -278,7 +278,7 @@ export function buildWatchSnapshot(input: WatchSnapshotInput): WatchSnapshot {
   const overBudget = () => bytes >= WATCH_SNAPSHOT_BYTE_LIMIT
   function trim<T>(rows: T[], keep: (row: T) => boolean = () => false) {
     while (overBudget() && rows.length > 0) {
-      const row = rows[rows.length - 1]!
+      const row = rows.at(-1)!
       if (keep(row)) {
         break
       }

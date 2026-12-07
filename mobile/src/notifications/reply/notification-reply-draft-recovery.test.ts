@@ -55,7 +55,7 @@ it('bounds refusals and cancels pending retry work on unmount', async () => {
 
 it('does not duplicate a recovered paragraph when a save retry follows a user edit', () => {
   const initial = appendNotificationReplyDraftText('existing draft', 'returned reply')
-  const edited = initial + '\n\nnewer user input'
+  const edited = `${initial}\n\nnewer user input`
   expect(appendNotificationReplyDraftText(edited, 'returned reply')).toBe(
     'existing draft\n\nreturned reply\n\nnewer user input'
   )

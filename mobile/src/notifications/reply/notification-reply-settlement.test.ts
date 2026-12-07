@@ -110,7 +110,7 @@ beforeEach(() => {
 
 describe('notification reply chat operation id and Android settlement', () => {
   it('uses a host-valid timestamped clientOperationId for structured chat replies', async () => {
-    const sentEnvelopes: Array<{ clientOperationId?: string }> = []
+    const sentEnvelopes: { clientOperationId?: string }[] = []
     sendRequestMock.mockImplementation(async (method: string, params: Record<string, unknown>) => {
       if (method === 'agentSession.history') {
         return { ok: true, result: { page: { fence: 3 } } }

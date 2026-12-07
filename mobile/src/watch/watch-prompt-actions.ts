@@ -90,8 +90,7 @@ async function respondToWatchPrompt(
         JSON.stringify([payload.hostFingerprint, request.identifier, promptId, optionId])
       )
     )
-    const clientOperationId =
-      'watch-prompt-' + Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    const clientOperationId = `watch-prompt-${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
     const result = agentPromptRespond.interpret(
       await agentPromptRespond.request(
         client,

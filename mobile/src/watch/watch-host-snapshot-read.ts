@@ -64,7 +64,7 @@ export type WatchStoredPrompt = WatchPrompt & {
 export type WatchWorktreeRow = {
   worktreeId: string
   displayName: string
-  agents: Array<z.infer<typeof agentRowSchema>>
+  agents: z.infer<typeof agentRowSchema>[]
 }
 
 export async function readWatchWorktrees(client: RpcClient): Promise<WatchWorktreeRow[] | null> {

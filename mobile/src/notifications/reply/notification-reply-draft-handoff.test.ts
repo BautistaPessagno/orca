@@ -66,7 +66,7 @@ it('persists handoffs before restoration and retires them only after the receivi
     text = appendReturnedDraftText(text, reply)
     return row.persist()
   })
-  expect(text).toBe('first failed reply\n\n' + 's'.repeat(32_001))
+  expect(text).toBe(`first failed reply\n\n${'s'.repeat(32_001)}`)
   resetDurableDraftRowsForTests()
   text = ''
   row = page()
@@ -75,6 +75,6 @@ it('persists handoffs before restoration and retires them only after the receivi
     text = appendReturnedDraftText(text, reply)
     return row.persist()
   })
-  expect(text).toBe('first failed reply\n\n' + 's'.repeat(32_001))
+  expect(text).toBe(`first failed reply\n\n${'s'.repeat(32_001)}`)
   resetDurableDraftRowsForTests()
 })

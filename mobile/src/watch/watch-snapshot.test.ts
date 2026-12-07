@@ -317,7 +317,7 @@ describe('buildWatchSnapshot', () => {
       needsYou: Array.from({ length: 100 }, (_, i) => ({
         hostId: HOST.hostId,
         key: `item:${i}`,
-        title: '猫'.repeat(159) + '🐈',
+        title: `${'猫'.repeat(159)}🐈`,
         updatedAt: i
       })),
       usage: Array.from({ length: 100 }, (_, i) => ({

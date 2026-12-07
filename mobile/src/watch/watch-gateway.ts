@@ -38,7 +38,7 @@ export type WatchSendResult = {
 
 export type WatchGatewayHandlers = {
   now: () => number
-  hosts: () => ReadonlyArray<WatchHost>
+  hosts: () => readonly WatchHost[]
   sources: () => WatchGatewaySources
   /** False while the read that lists this thread kind has not finished. Omitted means the caller already settled. */
   hostLoaded?: (hostId: string, kind: 'chat' | 'term' | 'item') => boolean
