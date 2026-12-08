@@ -82,6 +82,7 @@ import { PairingCreateOfferParamsSchema } from '../remote-runtime/pairing/pairin
 import { PairingRevokeDeviceParamsSchema } from '../remote-runtime/pairing/pairing-device-admin-contract'
 import { PairingGetDirectEndpointsParamsSchema } from '../remote-runtime/pairing/pairing-direct-endpoints-contract'
 import { ExchangePairingTicketParamsSchema } from '../remote-runtime/pairing/ticket-exchange-contract'
+import { EnrollWatchParamsSchema } from '../remote-runtime/pairing/watch-enrollment-contract'
 import {
   PairingGetEndpointsParamsSchema,
   PairingProvisionRelayParamsSchema
@@ -145,6 +146,7 @@ import {
 } from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
+import { AgentPromptListPendingParams, AgentPromptRespondParams } from './agent-prompt-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -1294,6 +1296,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
+  'agentPrompt.listPending': AgentPromptListPendingParams,
+  'agentPrompt.respond': AgentPromptRespondParams,
   'agentSession.accountUsage': OptionsParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
@@ -2207,6 +2211,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.createOffer': PairingCreateOfferParamsSchema,
   'pairing.delegatedMobileDevice.createOffer': DelegatedPhoneServerOfferParamsSchema,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
+  'pairing.enrollWatch': EnrollWatchParamsSchema,
   'pairing.exchangeTicket': ExchangePairingTicketParamsSchema,
   'pairing.getDirectEndpoints': PairingGetDirectEndpointsParamsSchema,
   'pairing.getEndpoints': PairingGetEndpointsParamsSchema,

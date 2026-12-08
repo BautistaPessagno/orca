@@ -129,8 +129,18 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
       typeof device.createdByDeviceId === 'string' ? device.createdByDeviceId : undefined,
     originClientInstanceId:
       typeof device.originClientInstanceId === 'string' ? device.originClientInstanceId : undefined,
-    ...validDeviceKeyFields(device)
+    ...validDeviceKeyFields(device),
+    ...validWatchFields(device)
   }
+}
+
+// A Watch row with an unreadable key keeps no signer, so it stays listed but can never authenticate.
+function validWatchFields(
+  device: Record<string, unknown>
+): Pick<DeviceEntry, 'watchOf' | 'watchPublicKeyB64'> {
+  return typeof device.watchOf === 'string' && isDevicePublicKeyB64(device.watchPublicKeyB64)
+    ? { watchOf: device.watchOf, watchPublicKeyB64: device.watchPublicKeyB64 }
+    : { watchOf: undefined, watchPublicKeyB64: undefined }
 }
 
 // Malformed keyed rows stay keyed and unauthenticatable; never fall back to bearer auth.

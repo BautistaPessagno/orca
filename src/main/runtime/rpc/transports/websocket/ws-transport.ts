@@ -4,6 +4,7 @@ import type { Socket } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { RpcTransport } from '../../transport'
 import { answerWithoutWebClient, createStaticWebClientHandler } from './static-web-client-handler'
+import { withHttpRoute, type HttpRoute } from './http-route'
 import {
   attachNodeWebSocketLifecycle,
   clearNodeWebSocketPreAuthTimer,
@@ -70,6 +71,8 @@ export class WebSocketTransport implements RpcTransport {
   private readonly heartbeat: RemoteRuntimeServerHeartbeat
   private readonly preAuthTimeoutMs: number
   private readonly staticRoot: string | undefined
+  // One-shot HTTP for clients that cannot hold a WebSocket (watchOS, TN3135); set before start().
+  httpRoute: HttpRoute | undefined
   private readonly sourceGuard: WebSocketSourceGuard | undefined
   private readonly fallbackPort: number | undefined
   private readonly preferPinnedPort: boolean
@@ -226,9 +229,10 @@ export class WebSocketTransport implements RpcTransport {
   private async tryListen(port: number): Promise<void> {
     await assertPortNotShadowingListener(this.host, port)
     // Without an HTTP request listener, plain HTTP hangs instead of receiving 404 (#30100).
-    const httpServer = createHttpServer(
-      this.staticRoot ? createStaticWebClientHandler(this.staticRoot) : answerWithoutWebClient
-    )
+    const web = this.staticRoot
+      ? createStaticWebClientHandler(this.staticRoot)
+      : answerWithoutWebClient
+    const httpServer = createHttpServer(withHttpRoute(this.httpRoute, web))
 
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject)

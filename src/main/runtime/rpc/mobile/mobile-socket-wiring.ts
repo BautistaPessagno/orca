@@ -82,6 +82,8 @@ type MobileSocketWiringOptions = {
 export class MobileSocketWiring {
   private closedWith: { code: number; reason: string } | null = null
   private readonly deviceStores: SocketDeviceStores
+  // Sealed one-shot requests a relay forwards for a client without WebSockets (Apple Watch).
+  oneshot: ((body: unknown) => Promise<{ status: number; body: unknown }>) | null = null
   private readonly onClose: MobileSocketWiringOptions['onClose']
   private readonly ephemeralSweep: ReturnType<typeof setInterval>
   private readonly channels = new Map<WebSocket, E2EEChannel>()

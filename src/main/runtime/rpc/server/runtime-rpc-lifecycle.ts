@@ -21,7 +21,7 @@ import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
 import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import { createServeNetworkSourceGuard } from './serve-network-source-policy'
-import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
+import { RuntimeRpcOneshotRoute } from './runtime-rpc-oneshot-route'
 import {
   formatWsEndpoint,
   WS_BIND_HOST_ALL_INTERFACES,
@@ -43,7 +43,7 @@ import {
   publishHostDescriptor
 } from '../../hosts/platform-probe/host-descriptor'
 
-export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
+export class RuntimeRpcLifecycle extends RuntimeRpcOneshotRoute {
   async start(): Promise<void> {
     if (this.activeTransports.length > 0) {
       return
@@ -213,6 +213,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       ...(options.requirePinnedPort ? { requirePinnedPort: true } : {}),
       fallbackLadder: wsFallbackPortLadder(this.wsPort)
     })
+    wsTransport.httpRoute = this.oneshotRoute()
     const mobileSocketWiring = this.ensureMobileSocketWiring(deviceRegistry, e2eeKeypair)
     this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) =>
       wsTransport.peerSourceOf(ws)
@@ -332,6 +333,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         }
       }
     })
+    mobileSocketWiring.oneshot = (body) => this.sealedOneshot().handle(body)
     this.mobileSocketWiring = mobileSocketWiring
     return mobileSocketWiring
   }

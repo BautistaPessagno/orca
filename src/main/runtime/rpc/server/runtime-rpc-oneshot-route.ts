@@ -1,0 +1,42 @@
+import { randomUUID } from 'node:crypto'
+import { createSealedOneshotHttpRoute } from '../mobile/oneshot/sealed-oneshot-http-route'
+import type { HttpRoute } from '../transports/websocket/http-route'
+import { SealedOneshotHandler } from '../mobile/oneshot/sealed-oneshot-handler'
+import { findWatchSigner } from './pairing/watch-companion-devices'
+import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
+
+/** Sealed one-shot requests from an enrolled Watch, answered with the phone's mobile permissions. */
+export class RuntimeRpcOneshotRoute extends RuntimeRpcWebSocketDispatch {
+  private oneshotHandler: SealedOneshotHandler | null = null
+
+  // Why: one handler for the process, so its replay cache spans listener restarts.
+  protected sealedOneshot(): SealedOneshotHandler {
+    this.oneshotHandler ??= new SealedOneshotHandler({
+      keypair: () => this.e2eeKeypair,
+      signer: (kid) =>
+        // Fresh: a phone revoked on disk or by another process stops its Watch at the next request.
+        this.deviceRegistry
+          ? findWatchSigner(this.deviceRegistry.listDevices({ fresh: true }), kid)
+          : null,
+      dispatch: async (method, params, signer) => {
+        const response = await this.dispatcher.dispatch(
+          { id: randomUUID(), authToken: '', method, params },
+          {
+            clientId: `watch:${signer.deviceId}`,
+            pairedDeviceId: signer.deviceId,
+            clientKind: 'mobile',
+            callerScope: { kind: 'mobile' }
+          }
+        )
+        return response.ok
+          ? { ok: true, result: response.result }
+          : { ok: false, code: response.error.code, message: response.error.message }
+      }
+    })
+    return this.oneshotHandler
+  }
+
+  protected oneshotRoute(): HttpRoute {
+    return createSealedOneshotHttpRoute((body) => this.sealedOneshot().handle(body))
+  }
+}

@@ -78,6 +78,9 @@ export type DeviceEntry = {
   // A phone's desktop installation (the one relaying it, or whose terminal minted its offer), whose
   // current account claim names its messages; a shared parent row's last claim may be another's.
   originClientInstanceId?: string
+  // An Apple Watch this phone enrolled; it holds no token and signs one-shot requests with this key.
+  watchOf?: string
+  watchPublicKeyB64?: string
 }
 
 export type PendingOfferOptions = {
@@ -189,7 +192,7 @@ function withPairedParent(
     return null
   }
   ancestors.add(device.deviceId)
-  const paired = [device.parentDeviceId, device.forkedFrom].every((parentId) => {
+  const paired = [device.parentDeviceId, device.forkedFrom, device.watchOf].every((parentId) => {
     if (parentId === undefined) {
       return true
     }
@@ -253,4 +256,9 @@ export function withPushRegistration(
         ...(device.forkedFrom !== undefined ? { hasRegisteredOwnPush: true as const } : {})
       }
     : rest
+}
+
+/** A child row (relayed phone, key fork, Watch) is only as alive as every pairing above it. */
+export function hasPairedAncestry(device: DeviceEntry, devices: readonly DeviceEntry[]): boolean {
+  return withPairedParent(device, devices) !== null
 }

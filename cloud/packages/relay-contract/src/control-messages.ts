@@ -208,6 +208,25 @@ export const DrainSchema = z
 
 export const HeartbeatSchema = z.object({ t: EpochMsSchema }).strict()
 
+// One sealed request for a client without WebSockets (watchOS, TN3135). The relay cannot read the
+// body; a host that predates this drops the unknown control message and the relay answers 504.
+export const ONESHOT_LIMITS = {
+  maxBodyBytes: 16 * 1024,
+  responseDeadlineMs: 10_000,
+  maxPerHostPerMinute: 60,
+  maxPendingPerHost: 8
+} as const
+
+export const OneshotResponseSchema = z
+  .object({
+    reqId: OpaqueIdSchema,
+    status: z.number().int().min(200).max(599),
+    body: z.unknown()
+  })
+  .strict()
+
+export type OneshotResponse = z.infer<typeof OneshotResponseSchema>
+
 export type HostHello = z.infer<typeof HostHelloSchema>
 export type HostChallenge = z.infer<typeof HostChallengeSchema>
 export type HostChallengeAck = z.infer<typeof HostChallengeAckSchema>

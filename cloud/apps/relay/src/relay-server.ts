@@ -1,3 +1,4 @@
+import { handleOneshotHttp } from './connections/oneshot-http-route.js'
 import { createAdaptorServer } from '@hono/node-server'
 import { hasAdmissionCapacity, RELAY_ADMISSION_BUDGETS, cellPlacementCeiling } from '@orca-cloud/relay-contract/admission-budgets'
 import {
@@ -556,6 +557,14 @@ export function createRelayServer(
   const observedFetch: typeof app.fetch = async (...args) => {
     const startedAt = performance.now()
     try {
+      if (config.role === 'cell') {
+        const oneshot = await handleOneshotHttp(args[0], (hostId, body) =>
+          sessions.oneshot(hostId, body)
+        )
+        if (oneshot) {
+          return oneshot
+        }
+      }
       return await app.fetch(...args)
     } finally {
       observability.recordHttp(performance.now() - startedAt)

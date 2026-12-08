@@ -1,3 +1,4 @@
+import { answerRelayOneshot } from '../control-channel/relay-oneshot-answer'
 import type { RelayControlOriginOptions } from './relay-control-origin-options'
 import { CloudRelayTransport } from '../../rpc/transports/relay-transport'
 import { RelayControlClient } from '../control-channel/relay-control-client'
@@ -233,6 +234,8 @@ export class RelayControlOrigin {
       onConnectionOpen: (message) => this.openConnection(control, message),
       onDrain: (message) => this.options.onDrain(this, message),
       onPendingChanged: () => this.options.onPendingChanged?.(this),
+      onOneshotRequest: (message, reply) =>
+        answerRelayOneshot(message, this.options.mobileSocketWiring.oneshot, reply),
       onClose: (code) => {
         this.controls.delete(control)
         clearTimeout(this.retiredControlTimers.get(control))
