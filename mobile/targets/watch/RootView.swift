@@ -24,6 +24,7 @@ struct RootView: View {
   @State private var linkVersion = 0
   @State private var updatesPath: [String] = []
   @State private var waitingNotification: WatchNotificationTarget?
+  @State private var notificationArrivedAt = Date.distantPast
 
   var body: some View {
     content
@@ -33,6 +34,7 @@ struct RootView: View {
       .onReceive(notifications.$target) { target in
         guard let target else { return }
         waitingNotification = target
+        notificationArrivedAt = Date()
         tab = .updates
         openNotification()
       }
@@ -71,6 +73,10 @@ struct RootView: View {
   }
 
   private func openNotification() {
+    // A tap that could not resolve in a minute must not navigate, or stage an Allow, later on.
+    if waitingNotification != nil, Date().timeIntervalSince(notificationArrivedAt) > 60 {
+      waitingNotification = nil
+    }
     guard let waitingNotification, let snapshot = model.snapshot,
           let sessionKey = waitingNotification.sessionKey(in: snapshot),
           let session = model.session(sessionKey) else { return }

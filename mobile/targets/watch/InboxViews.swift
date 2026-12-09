@@ -32,7 +32,7 @@ struct WatchPageHeader: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Refresh")
-      .disabled(model.busy)
+      .disabled(model.refreshing)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 4)

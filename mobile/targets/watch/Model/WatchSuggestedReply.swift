@@ -34,7 +34,7 @@ struct WatchSuggestedReply: Equatable, Identifiable {
   var recommended = false
 
   static func groups(session: WatchSession, prompt: WatchPrompt?) -> [(question: String, choices: [Self])] {
-    guard session.canSend else { return [] }
+    // Answering a prompt is not a text send, so phone-free sessions keep their Allow/Deny rows.
     if session.pendingPromptId != nil {
       guard let prompt, prompt.kind == "permission" else { return [] }
       let choices = prompt.options.filter { $0.role != .other }.map { option in
@@ -43,7 +43,7 @@ struct WatchSuggestedReply: Equatable, Identifiable {
       }
       return choices.isEmpty ? [] : [(prompt.title, choices)]
     }
-    guard session.status == .needsInput else { return [] }
+    guard session.canSend, session.status == .needsInput else { return [] }
     if let ask = session.suggestedAsk {
       return ask.groups.map { group in
         (group.question, group.options.map { option in
