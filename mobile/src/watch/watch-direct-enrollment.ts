@@ -6,6 +6,36 @@ import * as z from 'zod'
 
 // Public keys and ids only: the Watch's private key never leaves the Watch.
 const STORAGE_KEY = 'orca:watchDirect.v1'
+const ALLOWED_KEY = 'orca:watchDirect.allowed'
+const allowedListeners = new Set<() => void>()
+
+/** Off until the user turns it on: a Mac must not gain a Watch credential unasked. */
+export async function loadWatchDirectAllowed(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(ALLOWED_KEY)) === 'true'
+  } catch {
+    return false
+  }
+}
+
+/** Turning it off forgets every enrollment, so the Watch is sent no routes. */
+export async function saveWatchDirectAllowed(allowed: boolean): Promise<void> {
+  await AsyncStorage.setItem(ALLOWED_KEY, String(allowed))
+  if (!allowed) {
+    const stored = await load()
+    if (stored) {
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, hosts: {} }))
+    }
+  }
+  for (const listener of allowedListeners) {
+    listener()
+  }
+}
+
+export function subscribeWatchDirectAllowed(listener: () => void): () => void {
+  allowedListeners.add(listener)
+  return () => allowedListeners.delete(listener)
+}
 
 const enrollWatchResultSchema = z.looseObject({
   watchId: z.string().min(1),
@@ -64,7 +94,7 @@ export async function rememberWatchKey(watchPublicKeyB64: string): Promise<void>
 /** Enrolls the Watch on one connected host once; an older host without the method is skipped. */
 export async function enrollWatchOnHost(hostId: string, client: RpcClient): Promise<boolean> {
   const stored = await load()
-  if (!stored || stored.hosts[hostId]) {
+  if (!stored || stored.hosts[hostId] || !(await loadWatchDirectAllowed())) {
     return false
   }
   const reply = await pairingEnrollWatch
@@ -75,7 +105,7 @@ export async function enrollWatchOnHost(hostId: string, client: RpcClient): Prom
     return false
   }
   const latest = (await load()) ?? stored
-  if (latest.watchPublicKeyB64 !== stored.watchPublicKeyB64) {
+  if (latest.watchPublicKeyB64 !== stored.watchPublicKeyB64 || !(await loadWatchDirectAllowed())) {
     return false
   }
   latest.hosts[hostId] = { watchId: result.watchId, hostPublicKeyB64: result.hostPublicKeyB64 }
@@ -100,7 +130,7 @@ export async function readWatchDirectHosts(
   sources: readonly WatchDirectRouteSource[]
 ): Promise<WatchDirectHost[]> {
   const stored = await load()
-  if (!stored) {
+  if (!stored || !(await loadWatchDirectAllowed())) {
     return []
   }
   return sources.flatMap((source) => {

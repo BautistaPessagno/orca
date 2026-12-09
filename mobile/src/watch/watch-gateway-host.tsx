@@ -15,6 +15,7 @@ import {
   enrollWatchOnHost,
   readWatchDirectHosts,
   rememberWatchKey,
+  subscribeWatchDirectAllowed,
   type WatchDirectHost,
   type WatchDirectRouteSource
 } from './watch-direct-enrollment'
@@ -199,6 +200,11 @@ export function WatchGatewayHost() {
       enrollConnectedHosts()
     }
   }, [catalog, clients])
+
+  useEffect(
+    () => (enabled ? subscribeWatchDirectAllowed(enrollConnectedHosts) : undefined),
+    [enabled]
+  )
 
   return null
 }
