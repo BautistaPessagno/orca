@@ -144,14 +144,18 @@ describe('AgentPromptService', () => {
     expect(calls).toBe(0)
   })
 
-  it('caches an apply failure as unavailable', async () => {
+  it('lets the same operation run again after an unavailable result', async () => {
     let calls = 0
     const { service } = directory(async () => {
       calls += 1
-      throw new Error('disk')
+      if (calls === 1) {
+        throw new Error('disk')
+      }
+      return { ok: true }
     })
     expect(await service.respond(input)).toEqual({ ok: false, reason: 'unavailable' })
-    expect(await service.respond(input)).toEqual({ ok: false, reason: 'unavailable' })
-    expect(calls).toBe(1)
+    expect(await service.respond(input)).toEqual({ ok: true })
+    expect(await service.respond(input)).toEqual({ ok: true })
+    expect(calls).toBe(2)
   })
 })

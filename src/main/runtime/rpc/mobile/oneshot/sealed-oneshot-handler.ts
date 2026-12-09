@@ -41,6 +41,22 @@ type Reply = { rid: string } & (
   | { ok: false; error: { code: string; message: string } }
 )
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+/** The role of the option a respond request picks, read from the live prompt list. */
+function pickedRole(params: unknown, pending: unknown): unknown {
+  if (!isRecord(params) || !isRecord(pending) || !Array.isArray(pending.prompts)) {
+    return undefined
+  }
+  const prompt = pending.prompts
+    .filter(isRecord)
+    .find((candidate) => candidate.promptId === params.promptId)
+  const options = Array.isArray(prompt?.options) ? prompt.options : []
+  return options.filter(isRecord).find((option) => option.optionId === params.optionId)?.role
+}
+
 function refusal(rid: string, code: string, message: string): Reply {
   return { rid, ok: false, error: { code, message } }
 }
@@ -79,6 +95,13 @@ export class SealedOneshotHandler {
     }
     if (!SEALED_ONESHOT_METHODS.has(request.method)) {
       return reply(refusal(request.rid, 'forbidden', `${request.method} is not available here`))
+    }
+    if (request.method === 'agentPrompt.respond') {
+      // Why: a Watch key needs no user presence, so it may answer one prompt but not grant a standing permission.
+      const pending = await this.deps.dispatch('agentPrompt.listPending', {}, signer)
+      if (pending.ok && pickedRole(request.params, pending.result) === 'approve-always') {
+        return reply(refusal(request.rid, 'forbidden', 'Always-allow needs the phone or the Mac'))
+      }
     }
     const result = await this.deps.dispatch(request.method, request.params, signer)
     return reply(

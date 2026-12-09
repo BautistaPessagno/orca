@@ -23,8 +23,12 @@ type LedgerEntry = {
 }
 
 const unavailable: AgentPromptRespondResult = { ok: false, reason: 'unavailable' }
+const LEDGER_LIMIT = 2_000
 
-/** One answer per caller and clientOperationId. A repeat with a different prompt or option is rejected. */
+/**
+ * One answer per caller and clientOperationId. A repeat with a different prompt or option is rejected.
+ * `unavailable` is not kept: it is transient, and the chat and terminal sources refuse a second apply themselves.
+ */
 export class AgentPromptService {
   private readonly ledger = new Map<string, Promise<LedgerEntry>>()
 
@@ -50,7 +54,15 @@ export class AgentPromptService {
     }
     const pending = this.settle(input)
     this.ledger.set(key, pending)
-    return (await pending).result
+    const oldest = this.ledger.keys().next()
+    if (this.ledger.size > LEDGER_LIMIT && !oldest.done) {
+      this.ledger.delete(oldest.value)
+    }
+    const { result } = await pending
+    if (!result.ok && result.reason === 'unavailable' && this.ledger.get(key) === pending) {
+      this.ledger.delete(key)
+    }
+    return result
   }
 
   private settle(input: {

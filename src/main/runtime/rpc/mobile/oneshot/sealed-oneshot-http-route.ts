@@ -5,6 +5,7 @@ import {
   SEALED_ONESHOT_PATH
 } from '../../../../../shared/remote-runtime/oneshot/sealed-oneshot-contract'
 import type { SealedOneshotOutcome } from './sealed-oneshot-handler'
+import { SealedOneshotRateLimit } from './sealed-oneshot-rate-limit'
 
 function writeJson(response: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body)
@@ -38,6 +39,7 @@ function readBody(request: IncomingMessage): Promise<Buffer | null> {
 export function createSealedOneshotHttpRoute(
   handle: (body: unknown) => Promise<SealedOneshotOutcome>
 ): HttpRoute {
+  const limit = new SealedOneshotRateLimit()
   return (request, response) => {
     if ((request.url ?? '').split('?')[0] !== SEALED_ONESHOT_PATH) {
       return false
@@ -45,6 +47,11 @@ export function createSealedOneshotHttpRoute(
     if (request.method !== 'POST') {
       response.setHeader('Allow', 'POST')
       writeJson(response, 405, { error: 'method_not_allowed' })
+      return true
+    }
+    if (!limit.admit(request.socket.remoteAddress)) {
+      response.setHeader('Retry-After', '10')
+      writeJson(response, 429, { error: 'rate_limited' })
       return true
     }
     void readBody(request).then(async (raw) => {

@@ -9,8 +9,8 @@ const NOW = 1_800_000_000_000
 const host = nacl.box.keyPair()
 const watch = nacl.sign.keyPair()
 
-function setup() {
-  const dispatch = vi.fn(async () => ({ ok: true as const, result: { prompts: [] } }))
+function setup(answer: (method: string) => unknown = () => ({ prompts: [] })) {
+  const dispatch = vi.fn(async (method: string) => ({ ok: true as const, result: answer(method) }))
   const handler = new SealedOneshotHandler({
     keypair: () => host,
     signer: (kid) =>
@@ -26,7 +26,7 @@ function setup() {
   return { handler, dispatch }
 }
 
-type OneshotBody = { ts: number; rid: string; method: string }
+type OneshotBody = { ts: number; rid: string; method: string; params?: unknown }
 
 async function call(
   handler: SealedOneshotHandler,
@@ -121,5 +121,38 @@ describe('SealedOneshotHandler', () => {
       error: { code: 'forbidden' }
     })
     expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('lets the Watch answer a prompt once but not grant always-allow', async () => {
+    const { handler, dispatch } = setup((method) =>
+      method === 'agentPrompt.listPending'
+        ? {
+            prompts: [
+              {
+                promptId: 'term:pty:abc',
+                options: [
+                  { optionId: 'once', role: 'approve' },
+                  { optionId: 'always', role: 'approve-always' }
+                ]
+              }
+            ]
+          }
+        : { ok: true }
+    )
+    const respond = (rid: string, optionId: string) =>
+      call(handler, {
+        ts: NOW,
+        rid,
+        method: 'agentPrompt.respond',
+        params: { promptId: 'term:pty:abc', optionId, clientOperationId: rid }
+      })
+
+    expect(await respond('rid-0000000000000002', 'always')).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden' }
+    })
+    expect(dispatch.mock.calls.map(([method]) => method)).toEqual(['agentPrompt.listPending'])
+    expect(await respond('rid-0000000000000003', 'once')).toMatchObject({ ok: true })
+    expect(dispatch.mock.calls.at(-1)?.[0]).toBe('agentPrompt.respond')
   })
 })
