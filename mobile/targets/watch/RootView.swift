@@ -53,7 +53,8 @@ struct RootView: View {
 
   @ViewBuilder private var content: some View {
     if model.screenshot {
-      screenshot
+      // Same chrome as the real tabs, so a capture shows the navigation bar's safe area.
+      NavigationStack { screenshot }
     } else {
       TabView(selection: $tab) {
         NavigationStack { NeedsYouView(model: model) }.id(linkVersion).tag(WatchTab.needsYou)
@@ -96,7 +97,7 @@ struct RootView: View {
     case .bots:
       BotsView(model: model)
     case .usage:
-      NavigationStack { UsageView(model: model) }
+      UsageView(model: model)
     case .sessions:
       SessionsView(model: model)
     case .detail:
