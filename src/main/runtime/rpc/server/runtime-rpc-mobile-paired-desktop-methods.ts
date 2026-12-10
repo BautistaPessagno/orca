@@ -26,6 +26,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'pairing.provisionRelay',
   'pairing.registerDeviceKey',
   'pairing.enrollWatch',
+  'pairing.unenrollWatch',
   'pairing.exchangeTicket',
   // The agents shared with this computer's account, and the phone's own key to each.
   SHARED_BOTS_PHONE_LIST_METHOD,

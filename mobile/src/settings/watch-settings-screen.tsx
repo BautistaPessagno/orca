@@ -11,7 +11,6 @@ export default function WatchSettingsScreen(): React.JSX.Element {
   const router = useRouter()
   const [allowed, setAllowed] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const [turnedOff, setTurnedOff] = useState(false)
   const [failed, setFailed] = useState(false)
   const revision = useRef(0)
 
@@ -35,19 +34,12 @@ export default function WatchSettingsScreen(): React.JSX.Element {
     const previous = allowed
     setAllowed(next)
     setFailed(false)
-    void saveWatchDirectAllowed(next).then(
-      () => {
-        if (mine === revision.current) {
-          setTurnedOff(!next)
-        }
-      },
-      () => {
-        if (mine === revision.current) {
-          setAllowed(previous)
-          setFailed(true)
-        }
+    void saveWatchDirectAllowed(next).catch(() => {
+      if (mine === revision.current) {
+        setAllowed(previous)
+        setFailed(true)
       }
-    )
+    })
   }
 
   const label = t('settings.watchSettingsScreen.answerWithoutPhone', 'Answer without iPhone')
@@ -79,13 +71,6 @@ export default function WatchSettingsScreen(): React.JSX.Element {
       {failed ? (
         <SettingsNote error>
           {t('settings.watchSettingsScreen.saveFailed', 'Could not save this setting. Try again.')}
-        </SettingsNote>
-      ) : turnedOff ? (
-        <SettingsNote>
-          {t(
-            'settings.watchSettingsScreen.turnedOffNote',
-            'To revoke a Watch that was already enrolled, remove “Apple Watch” from the paired devices on each computer.'
-          )}
         </SettingsNote>
       ) : null}
     </SettingsScreen>

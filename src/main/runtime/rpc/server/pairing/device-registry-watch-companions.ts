@@ -15,4 +15,14 @@ export class DeviceRegistryWatchCompanions extends DeviceRegistrySightings {
     this.devices = this.save(plan.nextDevices, { durable: true })
     return this.getDevice(plan.entry.deviceId) ? plan.entry : null
   }
+
+  unenrollWatch(phoneDeviceId: string): void {
+    this.adoptExternalEdits({ fresh: true })
+    if (this.devices.some((device) => device.watchOf === phoneDeviceId)) {
+      this.devices = this.save(
+        this.devices.filter((device) => device.watchOf !== phoneDeviceId),
+        { durable: true }
+      )
+    }
+  }
 }

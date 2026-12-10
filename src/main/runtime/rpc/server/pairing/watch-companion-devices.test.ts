@@ -29,6 +29,18 @@ function pairedPhone(registry: DeviceRegistry) {
 }
 
 describe('Apple Watch enrolled by its phone', () => {
+  it('stops signing once its phone withdraws it, leaving the phone paired', () => {
+    const registry = new DeviceRegistry(dir)
+    const phone = pairedPhone(registry)
+    const watch = registry.enrollWatch(phone.deviceId, { watchPublicKeyB64: watchKey() })!
+
+    registry.unenrollWatch(phone.deviceId)
+
+    expect(findWatchSigner(registry.listDevices(), watch.deviceId)).toBeNull()
+    expect(new DeviceRegistry(dir).getDevice(watch.deviceId)).toBeNull()
+    expect(registry.getDevice(phone.deviceId)?.deviceId).toBe(phone.deviceId)
+  })
+
   it('signs only while its phone stays paired, and never through a token', () => {
     const registry = new DeviceRegistry(dir)
     const phone = pairedPhone(registry)

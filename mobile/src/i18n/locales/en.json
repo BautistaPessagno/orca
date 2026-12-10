@@ -87,7 +87,6 @@
       "title": "Apple Watch",
       "answerWithoutPhone": "Answer without iPhone",
       "answerWithoutPhoneFooter": "Lets your Apple Watch answer agent prompts by reaching your computers directly when this iPhone is out of range. Always-allow still needs the iPhone or the computer.",
-      "turnedOffNote": "To revoke a Watch that was already enrolled, remove “Apple Watch” from the paired devices on each computer.",
       "saveFailed": "Could not save this setting. Try again."
     },
     "nativeChatSettingsScreen": {

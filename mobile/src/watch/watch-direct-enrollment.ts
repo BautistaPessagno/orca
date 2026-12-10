@@ -18,13 +18,14 @@ export async function loadWatchDirectAllowed(): Promise<boolean> {
   }
 }
 
-/** Turning it off forgets every enrollment, so the Watch is sent no routes. */
+/** Turning it off sends the Watch no routes and queues each enrolled host for withdrawal. */
 export async function saveWatchDirectAllowed(allowed: boolean): Promise<void> {
   await AsyncStorage.setItem(ALLOWED_KEY, String(allowed))
   if (!allowed) {
     const stored = await load()
     if (stored) {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, hosts: {} }))
+      const revoking = [...new Set([...(stored.revoking ?? []), ...Object.keys(stored.hosts)])]
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, hosts: {}, revoking }))
     }
   }
   for (const listener of allowedListeners) {
@@ -52,9 +53,21 @@ const pairingEnrollWatch = bindDeferredRpcOperation(
   })
 )
 
+const pairingUnenrollWatch = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'pairing.unenroll-watch',
+    method: 'pairing.unenrollWatch',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('pairing-unenroll-watch', z.looseObject({ ok: z.literal(true) }))
+  })
+)
+
 const storedSchema = z.object({
   watchPublicKeyB64: z.string().min(1),
-  hosts: z.record(z.string(), z.object({ watchId: z.string(), hostPublicKeyB64: z.string() }))
+  hosts: z.record(z.string(), z.object({ watchId: z.string(), hostPublicKeyB64: z.string() })),
+  /** Hosts that still hold a Watch row to withdraw; kept until each one confirms. */
+  revoking: z.array(z.string()).optional()
 })
 
 type Stored = z.infer<typeof storedSchema>
@@ -91,10 +104,33 @@ export async function rememberWatchKey(watchPublicKeyB64: string): Promise<void>
   }
 }
 
-/** Enrolls the Watch on one connected host once; an older host without the method is skipped. */
+async function withdrawWatchFromHost(hostId: string, client: RpcClient): Promise<void> {
+  const reply = await pairingUnenrollWatch.request(client).catch(() => null)
+  if (!reply || !pairingUnenrollWatch.interpret(reply)) {
+    return
+  }
+  const latest = await load()
+  // Turned back on meanwhile: the host just dropped the row, so enroll again next round.
+  if (latest) {
+    const { [hostId]: _dropped, ...hosts } = latest.hosts
+    const revoking = (latest.revoking ?? []).filter((id) => id !== hostId)
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...latest, hosts, revoking }))
+  }
+}
+
+/** Brings one connected host in line with the setting: enrolled once while on, withdrawn once off. */
 export async function enrollWatchOnHost(hostId: string, client: RpcClient): Promise<boolean> {
   const stored = await load()
-  if (!stored || stored.hosts[hostId] || !(await loadWatchDirectAllowed())) {
+  if (!stored) {
+    return false
+  }
+  if (!(await loadWatchDirectAllowed())) {
+    if (stored.revoking?.includes(hostId)) {
+      await withdrawWatchFromHost(hostId, client)
+    }
+    return false
+  }
+  if (stored.hosts[hostId]) {
     return false
   }
   const reply = await pairingEnrollWatch
@@ -109,6 +145,7 @@ export async function enrollWatchOnHost(hostId: string, client: RpcClient): Prom
     return false
   }
   latest.hosts[hostId] = { watchId: result.watchId, hostPublicKeyB64: result.hostPublicKeyB64 }
+  latest.revoking = latest.revoking?.filter((id) => id !== hostId)
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(latest))
   return true
 }

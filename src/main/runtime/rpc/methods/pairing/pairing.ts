@@ -1,6 +1,7 @@
 import {
   ENROLL_WATCH_METHOD,
-  EnrollWatchParamsSchema
+  EnrollWatchParamsSchema,
+  UNENROLL_WATCH_METHOD
 } from '../../../../../shared/remote-runtime/pairing/watch-enrollment-contract'
 import { SHARE_SELF } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
@@ -149,6 +150,18 @@ export const PAIRING_METHODS = [
         throw new Error('watch_enrollment_unavailable')
       }
       return ctx.deviceSelf.enrollWatch(params)
+    }
+  }),
+  defineMethod({
+    name: UNENROLL_WATCH_METHOD,
+    permission: 'device-self',
+    share: 'not-shared',
+    params: null,
+    handler: (_params, ctx) => {
+      if (!ctx.deviceSelf?.unenrollWatch) {
+        throw new Error('watch_enrollment_unavailable')
+      }
+      return ctx.deviceSelf.unenrollWatch()
     }
   }),
   defineMethod({
