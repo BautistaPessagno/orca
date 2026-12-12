@@ -1,5 +1,5 @@
 import { DeviceRegistrySightings } from './device-registry-sightings'
-import { planWatchEnrollment, type WatchSigner } from './watch-companion-devices'
+import { isWatchOfPhone, planWatchEnrollment, type WatchSigner } from './watch-companion-devices'
 
 export class DeviceRegistryWatchCompanions extends DeviceRegistrySightings {
   /** Revocation must survive a crash, so the Watch row is written durably. */
@@ -18,11 +18,11 @@ export class DeviceRegistryWatchCompanions extends DeviceRegistrySightings {
 
   unenrollWatch(phoneDeviceId: string): void {
     this.adoptExternalEdits({ fresh: true })
-    if (this.devices.some((device) => device.watchOf === phoneDeviceId)) {
-      this.devices = this.save(
-        this.devices.filter((device) => device.watchOf !== phoneDeviceId),
-        { durable: true }
-      )
+    const kept = this.devices.filter(
+      (device) => !isWatchOfPhone(device, phoneDeviceId, this.devices)
+    )
+    if (kept.length !== this.devices.length) {
+      this.devices = this.save(kept, { durable: true })
     }
   }
 }

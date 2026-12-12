@@ -45,16 +45,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** The role of the option a respond request picks, read from the live prompt list. */
-function pickedRole(params: unknown, pending: unknown): unknown {
+/**
+ * Whether a Watch may pick this option: any choice of a question, but only a one-time allow or a
+ * deny of a permission. Decided from the live prompt list, and refused when that cannot be read.
+ */
+function watchMayPick(params: unknown, pending: unknown): boolean {
   if (!isRecord(params) || !isRecord(pending) || !Array.isArray(pending.prompts)) {
-    return undefined
+    return false
   }
   const prompt = pending.prompts
     .filter(isRecord)
     .find((candidate) => candidate.promptId === params.promptId)
   const options = Array.isArray(prompt?.options) ? prompt.options : []
-  return options.filter(isRecord).find((option) => option.optionId === params.optionId)?.role
+  const role = options.filter(isRecord).find((option) => option.optionId === params.optionId)?.role
+  return prompt?.kind === 'question'
+    ? role !== undefined && role !== 'approve-always'
+    : role === 'approve' || role === 'deny'
 }
 
 function refusal(rid: string, code: string, message: string): Reply {
@@ -99,8 +105,13 @@ export class SealedOneshotHandler {
     if (request.method === 'agentPrompt.respond') {
       // Why: a Watch key needs no user presence, so it may answer one prompt but not grant a standing permission.
       const pending = await this.deps.dispatch('agentPrompt.listPending', {}, signer)
-      if (pending.ok && pickedRole(request.params, pending.result) === 'approve-always') {
-        return reply(refusal(request.rid, 'forbidden', 'Always-allow needs the phone or the Mac'))
+      if (!pending.ok) {
+        return reply(refusal(request.rid, pending.code, pending.message))
+      }
+      if (!watchMayPick(request.params, pending.result)) {
+        return reply(
+          refusal(request.rid, 'forbidden', 'That answer needs the phone or the computer')
+        )
       }
     }
     const result = await this.deps.dispatch(request.method, request.params, signer)

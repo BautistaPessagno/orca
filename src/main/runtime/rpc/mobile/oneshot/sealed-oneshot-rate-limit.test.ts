@@ -1,19 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { SealedOneshotRateLimit } from './sealed-oneshot-rate-limit'
+import {
+  SEALED_ONESHOT_SOURCE_LIMIT,
+  SEALED_ONESHOT_WINDOW_MS,
+  SealedOneshotRateLimit
+} from './sealed-oneshot-rate-limit'
 
 describe('SealedOneshotRateLimit', () => {
-  it('caps one source and the whole listener per window, then recovers', () => {
+  it('holds one peer to its own budget however many addresses it uses', () => {
     let now = 1_000
     const limit = new SealedOneshotRateLimit(() => now)
-    const admitted = (source: string, attempts: number) =>
-      Array.from({ length: attempts }, () => limit.admit(source)).filter(Boolean).length
+    const flood = (source: string) => {
+      for (let attempt = 0; attempt < SEALED_ONESHOT_SOURCE_LIMIT * 2; attempt++) {
+        limit.admit(source)
+      }
+    }
 
-    expect(admitted('10.0.0.1', 40)).toBe(30)
-    expect(limit.admit('10.0.0.2')).toBe(true)
-    expect(admitted('10.0.0.3', 30) + admitted('10.0.0.4', 30) + admitted('10.0.0.5', 30)).toBe(89)
-    expect(limit.admit('10.0.0.6')).toBe(false)
+    flood('10.0.0.1')
+    expect(limit.admit('::ffff:10.0.0.1')).toBe(false)
+    // Four addresses in one IPv6 /64 are one peer, so a Watch elsewhere is still served.
+    for (const host of ['1', '2', '3', '4']) {
+      flood(`fd00:1:2:3::${host}`)
+    }
+    expect(limit.admit('fd00:1:2:3:aaaa::9')).toBe(false)
+    expect(limit.admit('10.0.0.7')).toBe(true)
 
-    now += 10_000
+    now += SEALED_ONESHOT_WINDOW_MS
     expect(limit.admit('10.0.0.1')).toBe(true)
   })
 })

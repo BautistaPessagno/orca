@@ -14,6 +14,19 @@ function mayEnrollWatch(phone: DeviceEntry, devices: readonly DeviceEntry[]): bo
   )
 }
 
+/** A phone's own row and the bearer row its key was forked from: a Watch enrolled under either is its Watch. */
+export function isWatchOfPhone(
+  device: DeviceEntry,
+  phoneDeviceId: string,
+  devices: readonly DeviceEntry[]
+): boolean {
+  const phone = devices.find((candidate) => candidate.deviceId === phoneDeviceId)
+  return (
+    device.watchOf !== undefined &&
+    (device.watchOf === phoneDeviceId || device.watchOf === phone?.forkedFrom)
+  )
+}
+
 /**
  * One Watch per phone: enrolling again replaces the previous Watch row, so a re-paired or swapped
  * Watch never leaves an old key signing in. The row carries no token, so no WebSocket path accepts it.
@@ -39,7 +52,10 @@ export function planWatchEnrollment(
     watchPublicKeyB64: input.watchPublicKeyB64
   }
   return {
-    nextDevices: [...devices.filter((device) => device.watchOf !== phone.deviceId), entry],
+    nextDevices: [
+      ...devices.filter((device) => !isWatchOfPhone(device, phone.deviceId, devices)),
+      entry
+    ],
     entry
   }
 }

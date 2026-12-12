@@ -1,13 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { createSealedOneshotHttpRoute } from '../mobile/oneshot/sealed-oneshot-http-route'
 import type { HttpRoute } from '../transports/websocket/http-route'
-import { SealedOneshotHandler } from '../mobile/oneshot/sealed-oneshot-handler'
+import {
+  SealedOneshotHandler,
+  type SealedOneshotOutcome
+} from '../mobile/oneshot/sealed-oneshot-handler'
+import { SealedOneshotRateLimit } from '../mobile/oneshot/sealed-oneshot-rate-limit'
 import { findWatchSigner } from './pairing/watch-companion-devices'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
 
 /** Sealed one-shot requests from an enrolled Watch, answered with the phone's mobile permissions. */
 export class RuntimeRpcOneshotRoute extends RuntimeRpcWebSocketDispatch {
   private oneshotHandler: SealedOneshotHandler | null = null
+  private readonly relayOneshotBudget = new SealedOneshotRateLimit()
 
   // Why: one handler for the process, so its replay cache spans listener restarts.
   protected sealedOneshot(): SealedOneshotHandler {
@@ -38,5 +43,12 @@ export class RuntimeRpcOneshotRoute extends RuntimeRpcWebSocketDispatch {
 
   protected oneshotRoute(): HttpRoute {
     return createSealedOneshotHttpRoute((body) => this.sealedOneshot().handle(body))
+  }
+
+  // Why: relayed requests skip the LAN route and its budget, and all arrive from one upstream.
+  protected relayOneshot(body: unknown): Promise<SealedOneshotOutcome> {
+    return this.relayOneshotBudget.admit('relay')
+      ? this.sealedOneshot().handle(body)
+      : Promise.resolve({ status: 429, body: { error: 'rate_limited' } })
   }
 }

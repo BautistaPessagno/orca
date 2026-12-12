@@ -10,7 +10,13 @@ const host = nacl.box.keyPair()
 const watch = nacl.sign.keyPair()
 
 function setup(answer: (method: string) => unknown = () => ({ prompts: [] })) {
-  const dispatch = vi.fn(async (method: string) => ({ ok: true as const, result: answer(method) }))
+  const dispatch = vi.fn(async (method: string) => {
+    try {
+      return { ok: true as const, result: answer(method) }
+    } catch {
+      return { ok: false as const, code: 'unavailable', message: 'failed' }
+    }
+  })
   const handler = new SealedOneshotHandler({
     keypair: () => host,
     signer: (kid) =>
@@ -123,36 +129,46 @@ describe('SealedOneshotHandler', () => {
     expect(dispatch).not.toHaveBeenCalled()
   })
 
-  it('lets the Watch answer a prompt once but not grant always-allow', async () => {
-    const { handler, dispatch } = setup((method) =>
-      method === 'agentPrompt.listPending'
-        ? {
-            prompts: [
-              {
-                promptId: 'term:pty:abc',
-                options: [
-                  { optionId: 'once', role: 'approve' },
-                  { optionId: 'always', role: 'approve-always' }
-                ]
-              }
+  it('lets the Watch allow once or deny, and refuses every other permission answer', async () => {
+    let listing: 'ok' | 'fails' = 'ok'
+    const { handler } = setup((method) => {
+      if (method !== 'agentPrompt.listPending') {
+        return { applied: true }
+      }
+      if (listing === 'fails') {
+        throw new Error('listing failed')
+      }
+      return {
+        prompts: [
+          {
+            promptId: 'term:pty:abc',
+            kind: 'permission',
+            options: [
+              { optionId: 'once', role: 'approve' },
+              { optionId: 'always', role: 'approve-always' },
+              { optionId: 'proceed_always', role: 'other' }
             ]
           }
-        : { ok: true }
-    )
-    const respond = (rid: string, optionId: string) =>
-      call(handler, {
+        ]
+      }
+    })
+    let next = 2
+    const respond = (optionId: string, promptId = 'term:pty:abc') => {
+      const rid = `rid-${String(next++).padStart(16, '0')}`
+      return call(handler, {
         ts: NOW,
         rid,
         method: 'agentPrompt.respond',
-        params: { promptId: 'term:pty:abc', optionId, clientOperationId: rid }
+        params: { promptId, optionId, clientOperationId: rid }
       })
+    }
 
-    expect(await respond('rid-0000000000000002', 'always')).toMatchObject({
-      ok: false,
-      error: { code: 'forbidden' }
-    })
-    expect(dispatch.mock.calls.map(([method]) => method)).toEqual(['agentPrompt.listPending'])
-    expect(await respond('rid-0000000000000003', 'once')).toMatchObject({ ok: true })
-    expect(dispatch.mock.calls.at(-1)?.[0]).toBe('agentPrompt.respond')
+    expect(await respond('always')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+    // A standing option the role heuristic did not recognise.
+    expect(await respond('proceed_always')).toMatchObject({ ok: false })
+    expect(await respond('once', 'term:pty:gone')).toMatchObject({ ok: false })
+    expect(await respond('once')).toMatchObject({ ok: true, result: { applied: true } })
+    listing = 'fails'
+    expect(await respond('once')).toMatchObject({ ok: false })
   })
 })
