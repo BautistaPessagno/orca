@@ -19,6 +19,9 @@ final class WatchSessionModel: ObservableObject {
   @Published private var confirmation: (prompt: WatchPrompt, optionId: String)?
   @Published var busy = false
   @Published private(set) var refreshing = false
+  /// Bumped when an answer starts and ends: a refresh that overlapped one is from before it.
+  private var answerRound = 0
+  private var agentOutcomeRounds: [String: Int] = [:]
   @Published private(set) var now: Date
 
   let screen: WatchScreen
@@ -89,7 +92,7 @@ final class WatchSessionModel: ObservableObject {
         snapshot: cache.read(),
         cache: cache,
         send: { command in
-          await DirectWatchLink.shared.send(command, phone: phone, base: cache.read())
+          await DirectWatchLink.shared.send(command, phone: phone, base: { cache.read() })
         },
         nextId: { UUID().uuidString }
       )
@@ -156,6 +159,11 @@ final class WatchSessionModel: ObservableObject {
       return
     }
     self.snapshot = snapshot
+    // A newer prompt on that session is not the one the outcome is about.
+    if let outcome = promptOutcome,
+       snapshot.prompts.contains(where: { $0.sessionKey == outcome.sessionKey && $0.promptId != outcome.promptId }) {
+      promptOutcome = nil
+    }
     if !screenshot {
       now = Date()
     }
@@ -179,11 +187,12 @@ final class WatchSessionModel: ObservableObject {
     let client = WatchCommandClient(send: send, onPhase: { [weak self] phase in
       if self?.busy == false { self?.phase = phase }
     })
+    let round = answerRound
     Task {
       let reply = await client.perform(command)
       refreshing = false
       if !busy { phoneStatus.record(reply) }
-      if reply.ok, let replacement = reply.snapshot {
+      if reply.ok, round == answerRound, let replacement = reply.snapshot {
         replace(replacement)
       }
     }
@@ -383,18 +392,24 @@ final class WatchSessionModel: ObservableObject {
 
   private func perform(_ command: WatchCommand, draftToClear: String? = nil, suggestionKey: String? = nil) {
     busy = true
+    answerRound += 1
+    // Looked up now: the prompt may have left the snapshot by the time the reply arrives.
+    let promptSession = snapshot?.prompts.first {
+      $0.hostId == command.hostId && $0.promptId == command.promptId
+    }?.sessionKey
     Task {
       let reply = await client.perform(command)
-      finish(command, reply: reply, draftToClear: draftToClear)
+      finish(command, reply: reply, draftToClear: draftToClear, promptSession: promptSession)
       if let suggestionKey, suggestedReplies[suggestionKey]?.commandId == command.id {
         suggestedReplies[suggestionKey]?.state = reply.ok ? .sent : .failed(WatchOutcomeCopy.text(for: reply))
       }
     }
   }
 
-  private func finish(_ command: WatchCommand, reply: WatchReply, draftToClear: String?) {
+  private func finish(_ command: WatchCommand, reply: WatchReply, draftToClear: String?, promptSession: String?) {
     phoneStatus.record(reply)
     busy = false
+    answerRound += 1
     if ["respond", "send", "stop", "continue"].contains(command.type) {
       WKInterfaceDevice.current().play(reply.ok ? .success : .failure)
     }
@@ -412,16 +427,15 @@ final class WatchSessionModel: ObservableObject {
         ? (command.type == "stop" ? "Stop requested" : "Continuing")
         : (reply.reason == "unknown" ? "Action unconfirmed" : WatchOutcomeCopy.text(for: reply))
       agentOutcomes[key] = text
+      let round = (agentOutcomeRounds[key] ?? 0) + 1
+      agentOutcomeRounds[key] = round
       // A snapshot that never shows the agent working would otherwise leave Continue disabled for good.
       Task { [weak self] in
         try? await Task.sleep(for: .seconds(20))
-        if self?.agentOutcomes[key] == text { self?.agentOutcomes[key] = nil }
+        if self?.agentOutcomeRounds[key] == round { self?.agentOutcomes[key] = nil }
       }
     } else if command.type == "respond", let promptId = command.promptId {
-      let sessionKey = snapshot?.prompts.first {
-        $0.hostId == command.hostId && $0.promptId == promptId
-      }?.sessionKey
-      promptOutcome = (sessionKey, promptId, WatchOutcomeCopy.text(for: reply))
+      promptOutcome = (promptSession, promptId, WatchOutcomeCopy.text(for: reply))
     }
     if command.type == "respond" {
       confirmation = nil
