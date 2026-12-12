@@ -104,9 +104,10 @@ enum DirectSnapshotMapper {
       return WatchPrompt(
         hostId: hostId, promptId: prompt.promptId, sessionKey: key, kind: prompt.kind,
         title: prompt.title, detail: prompt.detail,
+        // The Mac lets a Watch key allow once or deny a permission, so nothing else is offered without the phone.
         options: prompt.options.map {
           WatchPromptOption(optionId: $0.optionId, label: $0.label, role: WatchOptionRole(rawValue: $0.role) ?? .other)
-        },
+        }.filter { prompt.kind == "question" ? $0.role != .approveAlways : $0.role == .approve || $0.role == .deny },
         createdAt: Int64(prompt.createdAt))
     }
     for prompt in prompts {

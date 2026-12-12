@@ -144,14 +144,40 @@ describe('AgentPromptService', () => {
     expect(calls).toBe(0)
   })
 
-  it('caches an apply failure as unavailable', async () => {
+  it('lets the same operation run again after an unavailable result', async () => {
     let calls = 0
     const { service } = directory(async () => {
       calls += 1
-      throw new Error('disk')
+      if (calls === 1) {
+        throw new Error('disk')
+      }
+      return { ok: true }
     })
     expect(await service.respond(input)).toEqual({ ok: false, reason: 'unavailable' })
-    expect(await service.respond(input)).toEqual({ ok: false, reason: 'unavailable' })
-    expect(calls).toBe(1)
+    expect(await service.respond(input)).toEqual({ ok: true })
+    expect(await service.respond(input)).toEqual({ ok: true })
+    expect(calls).toBe(2)
+  })
+
+  it('refuses a standing permission from a caller limited to one-time answers', async () => {
+    let calls = 0
+    const always = { optionId: 'allowForSession', label: 'Always', role: 'approve-always' as const }
+    const { service } = directory(
+      async () => {
+        calls += 1
+        return { ok: true }
+      },
+      { list: () => [{ ...prompt, options: [...prompt.options, always] }] }
+    )
+    const standing = { ...input, optionId: always.optionId, clientOperationId: 'op-watch-1' }
+    expect(await service.respond({ ...standing, onceOnly: true })).toEqual({
+      ok: false,
+      reason: 'rejected'
+    })
+    expect(calls).toBe(0)
+    expect(await service.respond({ ...input, onceOnly: true })).toEqual({ ok: true })
+    expect(await service.respond({ ...standing, clientOperationId: 'op-phone-1' })).toEqual({
+      ok: true
+    })
   })
 })

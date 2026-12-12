@@ -17,6 +17,17 @@ export const SEALED_ONESHOT_METHODS: ReadonlySet<string> = new Set([
   'agentPrompt.respond'
 ])
 
+const WATCH_CLIENT_PREFIX = 'watch:'
+
+export function watchClientId(deviceId: string): string {
+  return `${WATCH_CLIENT_PREFIX}${deviceId}`
+}
+
+/** True for a request that came in under a Watch key, where no user presence is proven. */
+export function isWatchClient(clientId: string | undefined): boolean {
+  return clientId?.startsWith(WATCH_CLIENT_PREFIX) === true
+}
+
 export type SealedOneshotSigner = { deviceId: string; watchPublicKeyB64: string }
 
 export type SealedOneshotDispatchResult =
@@ -40,6 +51,32 @@ type Reply = { rid: string } & (
   | { ok: true; result: unknown }
   | { ok: false; error: { code: string; message: string } }
 )
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+/**
+ * Whether a Watch may pick this option: any choice of a question, but only a one-time allow or a
+ * deny of a permission. A prompt no longer listed passes, so a retry gets its recorded result;
+ * the prompt service applies the same rule again to the prompt it is about to answer.
+ */
+function watchMayPick(params: unknown, pending: unknown): boolean {
+  if (!isRecord(params) || !isRecord(pending) || !Array.isArray(pending.prompts)) {
+    return false
+  }
+  const prompt = pending.prompts
+    .filter(isRecord)
+    .find((candidate) => candidate.promptId === params.promptId)
+  if (!prompt) {
+    return true
+  }
+  const options = Array.isArray(prompt.options) ? prompt.options : []
+  const role = options.filter(isRecord).find((option) => option.optionId === params.optionId)?.role
+  return prompt.kind === 'question'
+    ? role !== undefined && role !== 'approve-always'
+    : role === 'approve' || role === 'deny'
+}
 
 function refusal(rid: string, code: string, message: string): Reply {
   return { rid, ok: false, error: { code, message } }
@@ -79,6 +116,18 @@ export class SealedOneshotHandler {
     }
     if (!SEALED_ONESHOT_METHODS.has(request.method)) {
       return reply(refusal(request.rid, 'forbidden', `${request.method} is not available here`))
+    }
+    if (request.method === 'agentPrompt.respond') {
+      // Why: a Watch key needs no user presence, so it may answer one prompt but not grant a standing permission.
+      const pending = await this.deps.dispatch('agentPrompt.listPending', {}, signer)
+      if (!pending.ok) {
+        return reply(refusal(request.rid, pending.code, pending.message))
+      }
+      if (!watchMayPick(request.params, pending.result)) {
+        return reply(
+          refusal(request.rid, 'forbidden', 'That answer needs the phone or the computer')
+        )
+      }
     }
     const result = await this.deps.dispatch(request.method, request.params, signer)
     return reply(

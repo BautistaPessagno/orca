@@ -24,6 +24,7 @@ struct RootView: View {
   @State private var linkVersion = 0
   @State private var updatesPath: [String] = []
   @State private var waitingNotification: WatchNotificationTarget?
+  @State private var notificationArrivedAt = Date.distantPast
 
   var body: some View {
     content
@@ -33,6 +34,7 @@ struct RootView: View {
       .onReceive(notifications.$target) { target in
         guard let target else { return }
         waitingNotification = target
+        notificationArrivedAt = Date()
         tab = .updates
         openNotification()
       }
@@ -51,7 +53,8 @@ struct RootView: View {
 
   @ViewBuilder private var content: some View {
     if model.screenshot {
-      screenshot
+      // Same chrome as the real tabs, so a capture shows the navigation bar's safe area.
+      NavigationStack { screenshot }
     } else {
       TabView(selection: $tab) {
         NavigationStack { NeedsYouView(model: model) }.id(linkVersion).tag(WatchTab.needsYou)
@@ -71,6 +74,10 @@ struct RootView: View {
   }
 
   private func openNotification() {
+    // A tap that could not resolve in a minute must not navigate, or stage an Allow, later on.
+    if waitingNotification != nil, Date().timeIntervalSince(notificationArrivedAt) > 60 {
+      waitingNotification = nil
+    }
     guard let waitingNotification, let snapshot = model.snapshot,
           let sessionKey = waitingNotification.sessionKey(in: snapshot),
           let session = model.session(sessionKey) else { return }
@@ -90,7 +97,7 @@ struct RootView: View {
     case .bots:
       BotsView(model: model)
     case .usage:
-      NavigationStack { UsageView(model: model) }
+      UsageView(model: model)
     case .sessions:
       SessionsView(model: model)
     case .detail:

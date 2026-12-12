@@ -15,6 +15,7 @@ import {
   enrollWatchOnHost,
   readWatchDirectHosts,
   rememberWatchKey,
+  subscribeWatchDirectAllowed,
   type WatchDirectHost,
   type WatchDirectRouteSource
 } from './watch-direct-enrollment'
@@ -151,7 +152,9 @@ export function WatchGatewayHost() {
           // The Watch's key for direct requests; handled here so the gateway contract stays as is.
           const { command, replyToken } = event
           if (command.type === 'enroll' && typeof command.publicKey === 'string') {
-            void rememberWatchKey(command.publicKey).then(() => enrollConnectedHosts())
+            void rememberWatchKey(command.publicKey)
+              .catch(() => {})
+              .then(() => enrollConnectedHosts())
             native.sendReply(replyToken, { v: 1, id: command.id, ok: true })
             return
           }
@@ -182,15 +185,23 @@ export function WatchGatewayHost() {
     }
   }, [enabled])
 
-  function enrollConnectedHosts(): void {
-    const connected = clientsRef.current.filter((entry) => entry.state === 'connected')
-    void Promise.all(connected.map((entry) => enrollWatchOnHost(entry.hostId, entry.client)))
-      .then(() => readWatchDirectHosts(catalogRef.current))
+  function publishDirectHosts(): Promise<void> {
+    return readWatchDirectHosts(catalogRef.current)
       .then((hosts) => {
         direct.current = hosts
         gatewayRef.current?.setHosts(linkedHosts())
       })
       .catch(() => {})
+  }
+
+  function enrollConnectedHosts(): void {
+    const connected = clientsRef.current.filter((entry) => entry.state === 'connected')
+    // Routes first: turning the setting off must not wait on a slow computer.
+    void publishDirectHosts()
+      .then(() =>
+        Promise.all(connected.map((entry) => enrollWatchOnHost(entry.hostId, entry.client)))
+      )
+      .then(publishDirectHosts)
   }
 
   useEffect(() => {
@@ -199,6 +210,11 @@ export function WatchGatewayHost() {
       enrollConnectedHosts()
     }
   }, [catalog, clients])
+
+  useEffect(
+    () => (enabled ? subscribeWatchDirectAllowed(enrollConnectedHosts) : undefined),
+    [enabled]
+  )
 
   return null
 }

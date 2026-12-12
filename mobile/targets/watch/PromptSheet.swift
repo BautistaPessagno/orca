@@ -28,7 +28,7 @@ struct PromptSheet: View {
           Text("Already gone")
             .foregroundStyle(palette.mutedForeground)
         }
-        if let outcome = model.outcome {
+        if let outcome = model.outcome(sessionKey: sessionKey, prompt: prompt) {
           Text(outcome)
             .font(.caption)
             .foregroundStyle(outcome == "Sent ✓" ? palette.success : palette.warning)

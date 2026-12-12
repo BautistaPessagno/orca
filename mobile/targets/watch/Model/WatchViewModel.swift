@@ -80,6 +80,8 @@ enum WatchOutcomeCopy {
       return "Rejected"
     case "unavailable":
       return "Unavailable"
+    case "needs_phone":
+      return "Needs iPhone or computer"
     case "invalid":
       return "Invalid"
     default:

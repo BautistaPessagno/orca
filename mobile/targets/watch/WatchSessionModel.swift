@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 import WidgetKit
 
 @MainActor
@@ -6,7 +7,7 @@ final class WatchSessionModel: ObservableObject {
   @Published var snapshot: WatchSnapshot?
   @Published private var phoneStatus: WatchPhoneStatus
   @Published var phase: String?
-  @Published var outcome: String?
+  @Published private var promptOutcome: (sessionKey: String?, promptId: String, text: String)?
   @Published var selectedKey: String?
   @Published var showingPrompt = false
   @Published private var drafts: [String: String] = [:]
@@ -17,10 +18,15 @@ final class WatchSessionModel: ObservableObject {
   @Published private(set) var lastSuggestedSession: String?
   @Published private var confirmation: (prompt: WatchPrompt, optionId: String)?
   @Published var busy = false
+  @Published private(set) var refreshing = false
+  /// Bumped when an answer starts and ends: a refresh that overlapped one is from before it.
+  private var answerRound = 0
+  private var agentOutcomeRounds: [String: Int] = [:]
   @Published private(set) var now: Date
 
   let screen: WatchScreen
   let screenshot: Bool
+  private let launchOutcome: String?
   private var suggestionTimer: Task<Void, Never>?
 
   private let cache: WatchSnapshotCache
@@ -41,7 +47,7 @@ final class WatchSessionModel: ObservableObject {
     self.snapshot = snapshot
     self.phoneStatus = WatchPhoneStatus(setupIssue: launch.phoneIssue)
     self.phase = launch.phase
-    self.outcome = launch.outcome
+    self.launchOutcome = launch.outcome
     self.cache = cache
     self.writesCache = !launch.screenshot && !launch.useMock
     self.send = send
@@ -86,7 +92,7 @@ final class WatchSessionModel: ObservableObject {
         snapshot: cache.read(),
         cache: cache,
         send: { command in
-          await DirectWatchLink.shared.send(command, phone: phone, base: cache.read())
+          await DirectWatchLink.shared.send(command, phone: phone, base: { cache.read() })
         },
         nextId: { UUID().uuidString }
       )
@@ -153,6 +159,11 @@ final class WatchSessionModel: ObservableObject {
       return
     }
     self.snapshot = snapshot
+    // A newer prompt on that session is not the one the outcome is about.
+    if let outcome = promptOutcome,
+       snapshot.prompts.contains(where: { $0.sessionKey == outcome.sessionKey && $0.promptId != outcome.promptId }) {
+      promptOutcome = nil
+    }
     if !screenshot {
       now = Date()
     }
@@ -166,11 +177,36 @@ final class WatchSessionModel: ObservableObject {
     }
   }
 
+  // Refresh stays off `busy`: a slow or unreachable phone must not lock Allow/Deny.
   func refresh() {
-    guard !busy, !screenshot else {
+    guard !refreshing, !screenshot else {
       return
     }
-    perform(.refresh(id: nextId()))
+    refreshing = true
+    let command = WatchCommand.refresh(id: nextId())
+    let client = WatchCommandClient(send: send, onPhase: { [weak self] phase in
+      if self?.busy == false { self?.phase = phase }
+    })
+    let round = answerRound
+    Task {
+      let reply = await client.perform(command)
+      refreshing = false
+      if !busy { phoneStatus.record(reply) }
+      if reply.ok, round == answerRound, let replacement = reply.snapshot {
+        replace(replacement)
+      }
+    }
+  }
+
+  func outcome(sessionKey: String?, prompt: WatchPrompt?) -> String? {
+    if screenshot {
+      return launchOutcome
+    }
+    guard let promptOutcome, promptOutcome.sessionKey == sessionKey,
+          prompt == nil || prompt?.promptId == promptOutcome.promptId else {
+      return nil
+    }
+    return promptOutcome.text
   }
 
   func choose(prompt: WatchPrompt, option: WatchPromptOption) {
@@ -182,7 +218,7 @@ final class WatchSessionModel: ObservableObject {
       confirmation = (prompt, optionId)
       showingPrompt = true
     case .rejected(let reason):
-      outcome = reason
+      promptOutcome = (prompt.sessionKey, prompt.promptId, reason)
     case .send(let command):
       perform(command)
     }
@@ -214,7 +250,7 @@ final class WatchSessionModel: ObservableObject {
 
   func replyOutcome(for sessionKey: String?) -> String? {
     if screenshot {
-      return outcome
+      return launchOutcome
     }
     return sessionKey.flatMap { replyOutcomes[$0] }
   }
@@ -265,6 +301,7 @@ final class WatchSessionModel: ObservableObject {
     guard !busy, suggestionTimer == nil, currentSuggestion(choice, key: session.key) else { return }
     let id = nextId()
     lastSuggestedSession = session.key
+    WKInterfaceDevice.current().play(.click)
     suggestedReplies[session.key] = WatchSuggestionDelivery(commandId: id, choice: choice)
     suggestionTimer = Task { [weak self] in
       do { try await Task.sleep(for: .seconds(3)) } catch { return }
@@ -355,18 +392,27 @@ final class WatchSessionModel: ObservableObject {
 
   private func perform(_ command: WatchCommand, draftToClear: String? = nil, suggestionKey: String? = nil) {
     busy = true
+    if command.type == "respond" { answerRound += 1 }
+    // Looked up now: the prompt may have left the snapshot by the time the reply arrives.
+    let promptSession = snapshot?.prompts.first {
+      $0.hostId == command.hostId && $0.promptId == command.promptId
+    }?.sessionKey
     Task {
       let reply = await client.perform(command)
-      finish(command, reply: reply, draftToClear: draftToClear)
+      finish(command, reply: reply, draftToClear: draftToClear, promptSession: promptSession)
       if let suggestionKey, suggestedReplies[suggestionKey]?.commandId == command.id {
         suggestedReplies[suggestionKey]?.state = reply.ok ? .sent : .failed(WatchOutcomeCopy.text(for: reply))
       }
     }
   }
 
-  private func finish(_ command: WatchCommand, reply: WatchReply, draftToClear: String?) {
+  private func finish(_ command: WatchCommand, reply: WatchReply, draftToClear: String?, promptSession: String?) {
     phoneStatus.record(reply)
     busy = false
+    if command.type == "respond" { answerRound += 1 }
+    if ["respond", "send", "stop", "continue"].contains(command.type) {
+      WKInterfaceDevice.current().play(reply.ok ? .success : .failure)
+    }
     if command.type == "send", let key = command.sessionKey {
       replyOutcomes[key] = WatchOutcomeCopy.text(for: reply)
       if let index = threadReplies[key]?.firstIndex(where: { $0.id == command.id }) {
@@ -377,11 +423,19 @@ final class WatchSessionModel: ObservableObject {
         drafts.removeValue(forKey: key)
       }
     } else if (command.type == "stop" || command.type == "continue"), let key = command.sessionKey {
-      agentOutcomes[key] = reply.ok
+      let text = reply.ok
         ? (command.type == "stop" ? "Stop requested" : "Continuing")
         : (reply.reason == "unknown" ? "Action unconfirmed" : WatchOutcomeCopy.text(for: reply))
-    } else if command.type == "respond" || !reply.ok {
-      outcome = WatchOutcomeCopy.text(for: reply)
+      agentOutcomes[key] = text
+      let round = (agentOutcomeRounds[key] ?? 0) + 1
+      agentOutcomeRounds[key] = round
+      // A snapshot that never shows the agent working would otherwise leave Continue disabled for good.
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(20))
+        if self?.agentOutcomeRounds[key] == round { self?.agentOutcomes[key] = nil }
+      }
+    } else if command.type == "respond", let promptId = command.promptId {
+      promptOutcome = (promptSession, promptId, WatchOutcomeCopy.text(for: reply))
     }
     if command.type == "respond" {
       confirmation = nil

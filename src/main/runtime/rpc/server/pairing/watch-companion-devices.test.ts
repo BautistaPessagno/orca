@@ -29,6 +29,18 @@ function pairedPhone(registry: DeviceRegistry) {
 }
 
 describe('Apple Watch enrolled by its phone', () => {
+  it('stops signing once its phone withdraws it, leaving the phone paired', () => {
+    const registry = new DeviceRegistry(dir)
+    const phone = pairedPhone(registry)
+    const watch = registry.enrollWatch(phone.deviceId, { watchPublicKeyB64: watchKey() })!
+
+    registry.unenrollWatch(phone.deviceId)
+
+    expect(findWatchSigner(registry.listDevices(), watch.deviceId)).toBeNull()
+    expect(new DeviceRegistry(dir).getDevice(watch.deviceId)).toBeNull()
+    expect(registry.getDevice(phone.deviceId)?.deviceId).toBe(phone.deviceId)
+  })
+
   it('signs only while its phone stays paired, and never through a token', () => {
     const registry = new DeviceRegistry(dir)
     const phone = pairedPhone(registry)
@@ -40,6 +52,19 @@ describe('Apple Watch enrolled by its phone', () => {
     registry.removeDevice(phone.deviceId)
 
     expect(findWatchSigner(registry.listDevices(), watch.deviceId)).toBeNull()
+  })
+
+  it('stops signing once its phone has not connected for 30 days', () => {
+    const registry = new DeviceRegistry(dir)
+    const phone = pairedPhone(registry)
+    const watch = registry.enrollWatch(phone.deviceId, { watchPublicKeyB64: watchKey() })!
+    const day = 24 * 60 * 60 * 1000
+    const seenAt = registry.getDevice(phone.deviceId)!.lastSeenAt
+
+    expect(
+      findWatchSigner(registry.listDevices(), watch.deviceId, seenAt + 29 * day)
+    ).not.toBeNull()
+    expect(findWatchSigner(registry.listDevices(), watch.deviceId, seenAt + 31 * day)).toBeNull()
   })
 
   it('keeps one Watch per phone, so re-enrolling retires the old key', () => {
