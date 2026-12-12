@@ -17,6 +17,17 @@ export const SEALED_ONESHOT_METHODS: ReadonlySet<string> = new Set([
   'agentPrompt.respond'
 ])
 
+const WATCH_CLIENT_PREFIX = 'watch:'
+
+export function watchClientId(deviceId: string): string {
+  return `${WATCH_CLIENT_PREFIX}${deviceId}`
+}
+
+/** True for a request that came in under a Watch key, where no user presence is proven. */
+export function isWatchClient(clientId: string | undefined): boolean {
+  return clientId?.startsWith(WATCH_CLIENT_PREFIX) === true
+}
+
 export type SealedOneshotSigner = { deviceId: string; watchPublicKeyB64: string }
 
 export type SealedOneshotDispatchResult =
@@ -47,8 +58,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Whether a Watch may pick this option: any choice of a question, but only a one-time allow or a
- * deny of a permission. A prompt no longer listed passes: nothing is left to grant, and the
- * service answers a retry from its ledger or says the prompt is gone.
+ * deny of a permission. A prompt no longer listed passes, so a retry gets its recorded result;
+ * the prompt service applies the same rule again to the prompt it is about to answer.
  */
 function watchMayPick(params: unknown, pending: unknown): boolean {
   if (!isRecord(params) || !isRecord(pending) || !Array.isArray(pending.prompts)) {

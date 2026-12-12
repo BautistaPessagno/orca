@@ -131,8 +131,12 @@ function promptOptions(
     if (!optionId || !label) {
       return []
     }
+    const guessed = agentPromptOptionRole(optionId, label)
+    // A standing grant by either reading stays one.
     const role =
-      (option.intent && INTENT_ROLES[option.intent]) || agentPromptOptionRole(optionId, label)
+      guessed === 'approve-always'
+        ? guessed
+        : (option.intent && INTENT_ROLES[option.intent]) || guessed
     return [{ optionId, label, role }]
   })
   return mapped.length === options.length && mapped.length > 0 ? mapped : null

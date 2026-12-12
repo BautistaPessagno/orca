@@ -3,6 +3,7 @@ import { createSealedOneshotHttpRoute } from '../mobile/oneshot/sealed-oneshot-h
 import type { HttpRoute } from '../transports/websocket/http-route'
 import {
   SealedOneshotHandler,
+  watchClientId,
   type SealedOneshotOutcome
 } from '../mobile/oneshot/sealed-oneshot-handler'
 import {
@@ -34,7 +35,7 @@ export class RuntimeRpcOneshotRoute extends RuntimeRpcWebSocketDispatch {
         const response = await this.dispatcher.dispatch(
           { id: randomUUID(), authToken: '', method, params },
           {
-            clientId: `watch:${signer.deviceId}`,
+            clientId: watchClientId(signer.deviceId),
             pairedDeviceId: signer.deviceId,
             clientKind: 'mobile',
             callerScope: { kind: 'mobile' }
