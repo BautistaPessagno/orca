@@ -124,19 +124,32 @@ async function withdrawWatchFromHost(hostId: string, client: RpcClient): Promise
   if (Date.now() < (withdrawRetryAt.get(hostId) ?? 0)) {
     return
   }
-  const reply = await pairingUnenrollWatch.request(client).catch(() => null)
-  if (!reply || !pairingUnenrollWatch.interpret(reply)) {
-    withdrawRetryAt.set(hostId, Date.now() + WITHDRAW_RETRY_MS)
-    return
-  }
-  withdrawRetryAt.delete(hostId)
+  // Forgotten before asking: if the reply is lost the row may be gone, so turning on enrolls afresh.
   await mutate((latest) => {
     if (!latest) {
       return null
     }
     const { [hostId]: _dropped, ...hosts } = latest.hosts
-    return { ...latest, hosts, revoking: latest.revoking?.filter((id) => id !== hostId) }
+    return { ...latest, hosts, revoking: [...new Set([...(latest.revoking ?? []), hostId])] }
   })
+  const reply = await pairingUnenrollWatch.request(client).catch(() => null)
+  if (!reply) {
+    return
+  }
+  let withdrawn = false
+  try {
+    withdrawn = Boolean(pairingUnenrollWatch.interpret(reply))
+  } catch {
+    withdrawn = false
+  }
+  if (!withdrawn) {
+    withdrawRetryAt.set(hostId, Date.now() + WITHDRAW_RETRY_MS)
+    return
+  }
+  withdrawRetryAt.delete(hostId)
+  await mutate((latest) =>
+    latest ? { ...latest, revoking: latest.revoking?.filter((id) => id !== hostId) } : null
+  )
 }
 
 async function syncWatchOnHost(hostId: string, client: RpcClient): Promise<void> {
@@ -179,12 +192,24 @@ async function syncWatchOnHost(hostId: string, client: RpcClient): Promise<void>
 }
 
 const hostQueues = new Map<string, Promise<void>>()
+const waitingClients = new Map<string, RpcClient>()
 
 /** Brings one connected host in line with the setting: enrolled while on, withdrawn once off. */
 export function enrollWatchOnHost(hostId: string, client: RpcClient): Promise<void> {
-  // One at a time per host, so a round started by a toggle waits for the request it would race.
-  const next = (hostQueues.get(hostId) ?? Promise.resolve())
-    .then(() => syncWatchOnHost(hostId, client))
+  const running = hostQueues.get(hostId) ?? Promise.resolve()
+  // One waiting round per host, on its newest connection: a stalled host must not grow a backlog.
+  if (waitingClients.has(hostId)) {
+    waitingClients.set(hostId, client)
+    return running
+  }
+  waitingClients.set(hostId, client)
+  // After the request in flight, so a round started by a toggle sees what that request left.
+  const next = running
+    .then(() => {
+      const latest = waitingClients.get(hostId) ?? client
+      waitingClients.delete(hostId)
+      return syncWatchOnHost(hostId, latest)
+    })
     .catch(() => {})
   hostQueues.set(hostId, next)
   return next

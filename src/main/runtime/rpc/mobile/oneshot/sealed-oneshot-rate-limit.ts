@@ -1,7 +1,7 @@
 // Why: every request costs a key agreement on the main process before the sender is known.
 export const SEALED_ONESHOT_WINDOW_MS = 10_000
 export const SEALED_ONESHOT_SOURCE_LIMIT = 30
-const TOTAL_LIMIT = 120
+export const SEALED_ONESHOT_TOTAL_LIMIT = 120
 const MAX_SOURCES = 256
 
 /** One budget per IPv4 address or IPv6 /64, so a peer cannot multiply its share with extra addresses. */
@@ -26,7 +26,10 @@ export class SealedOneshotRateLimit {
   private total = 0
   private readonly bySource = new Map<string, number>()
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly sourceLimit = SEALED_ONESHOT_SOURCE_LIMIT
+  ) {}
 
   admit(source: string | undefined): boolean {
     const now = this.now()
@@ -40,8 +43,8 @@ export class SealedOneshotRateLimit {
     const used = this.bySource.get(key) ?? 0
     // A full table means a spoofed-source flood; refuse new sources until the window turns.
     if (
-      this.total >= TOTAL_LIMIT ||
-      used >= SEALED_ONESHOT_SOURCE_LIMIT ||
+      this.total >= SEALED_ONESHOT_TOTAL_LIMIT ||
+      used >= this.sourceLimit ||
       (used === 0 && this.bySource.size >= MAX_SOURCES)
     ) {
       return false

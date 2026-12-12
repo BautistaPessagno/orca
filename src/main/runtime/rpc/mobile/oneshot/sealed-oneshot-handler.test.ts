@@ -166,7 +166,8 @@ describe('SealedOneshotHandler', () => {
     expect(await respond('always')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
     // A standing option the role heuristic did not recognise.
     expect(await respond('proceed_always')).toMatchObject({ ok: false })
-    expect(await respond('once', 'term:pty:gone')).toMatchObject({ ok: false })
+    // A prompt already answered is left to the service, which replays or reports it gone.
+    expect(await respond('always', 'term:pty:gone')).toMatchObject({ ok: true })
     expect(await respond('once')).toMatchObject({ ok: true, result: { applied: true } })
     listing = 'fails'
     expect(await respond('once')).toMatchObject({ ok: false })

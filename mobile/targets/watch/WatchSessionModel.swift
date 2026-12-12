@@ -392,7 +392,7 @@ final class WatchSessionModel: ObservableObject {
 
   private func perform(_ command: WatchCommand, draftToClear: String? = nil, suggestionKey: String? = nil) {
     busy = true
-    answerRound += 1
+    if command.type == "respond" { answerRound += 1 }
     // Looked up now: the prompt may have left the snapshot by the time the reply arrives.
     let promptSession = snapshot?.prompts.first {
       $0.hostId == command.hostId && $0.promptId == command.promptId
@@ -409,7 +409,7 @@ final class WatchSessionModel: ObservableObject {
   private func finish(_ command: WatchCommand, reply: WatchReply, draftToClear: String?, promptSession: String?) {
     phoneStatus.record(reply)
     busy = false
-    answerRound += 1
+    if command.type == "respond" { answerRound += 1 }
     if ["respond", "send", "stop", "continue"].contains(command.type) {
       WKInterfaceDevice.current().play(reply.ok ? .success : .failure)
     }

@@ -5,14 +5,21 @@ import {
   SealedOneshotHandler,
   type SealedOneshotOutcome
 } from '../mobile/oneshot/sealed-oneshot-handler'
-import { SealedOneshotRateLimit } from '../mobile/oneshot/sealed-oneshot-rate-limit'
+import {
+  SEALED_ONESHOT_TOTAL_LIMIT,
+  SealedOneshotRateLimit
+} from '../mobile/oneshot/sealed-oneshot-rate-limit'
 import { findWatchSigner } from './pairing/watch-companion-devices'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
 
 /** Sealed one-shot requests from an enrolled Watch, answered with the phone's mobile permissions. */
 export class RuntimeRpcOneshotRoute extends RuntimeRpcWebSocketDispatch {
   private oneshotHandler: SealedOneshotHandler | null = null
-  private readonly relayOneshotBudget = new SealedOneshotRateLimit()
+  // One upstream carries every relayed Watch, so it gets the listener's whole budget.
+  private readonly relayOneshotBudget = new SealedOneshotRateLimit(
+    Date.now,
+    SEALED_ONESHOT_TOTAL_LIMIT
+  )
 
   // Why: one handler for the process, so its replay cache spans listener restarts.
   protected sealedOneshot(): SealedOneshotHandler {

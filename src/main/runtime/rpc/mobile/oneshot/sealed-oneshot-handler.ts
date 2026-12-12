@@ -47,7 +47,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Whether a Watch may pick this option: any choice of a question, but only a one-time allow or a
- * deny of a permission. Decided from the live prompt list, and refused when that cannot be read.
+ * deny of a permission. A prompt no longer listed passes: nothing is left to grant, and the
+ * service answers a retry from its ledger or says the prompt is gone.
  */
 function watchMayPick(params: unknown, pending: unknown): boolean {
   if (!isRecord(params) || !isRecord(pending) || !Array.isArray(pending.prompts)) {
@@ -56,9 +57,12 @@ function watchMayPick(params: unknown, pending: unknown): boolean {
   const prompt = pending.prompts
     .filter(isRecord)
     .find((candidate) => candidate.promptId === params.promptId)
-  const options = Array.isArray(prompt?.options) ? prompt.options : []
+  if (!prompt) {
+    return true
+  }
+  const options = Array.isArray(prompt.options) ? prompt.options : []
   const role = options.filter(isRecord).find((option) => option.optionId === params.optionId)?.role
-  return prompt?.kind === 'question'
+  return prompt.kind === 'question'
     ? role !== undefined && role !== 'approve-always'
     : role === 'approve' || role === 'deny'
 }
