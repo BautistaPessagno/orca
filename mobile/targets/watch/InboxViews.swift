@@ -14,7 +14,7 @@ struct WatchPageHeader: View {
     HStack(spacing: 4) {
       VStack(alignment: .leading, spacing: 3) {
         Label(title, systemImage: symbol)
-          .font(.headline)
+          .font(.footnote.weight(.bold))
           .lineLimit(1)
           .minimumScaleFactor(0.8)
           .accessibilityAddTraits(.isHeader)
