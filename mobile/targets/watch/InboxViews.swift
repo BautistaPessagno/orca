@@ -15,19 +15,24 @@ struct WatchPageHeader: View {
       VStack(alignment: .leading, spacing: 3) {
         Label(title, systemImage: symbol)
           .font(.headline)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
           .accessibilityAddTraits(.isHeader)
+        // One line, so the 40 mm screen keeps room for the list below.
         Text(model.phoneStatusLabel ??
           (model.snapshot == nil ? "Waiting for iPhone" : model.updatedLabel))
           .font(.caption2)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
           .foregroundStyle(palette.mutedForeground)
       }
       Spacer(minLength: 0)
       Button { model.refresh() } label: {
         Image(systemName: "arrow.clockwise")
           .font(.footnote.weight(.semibold))
-          .frame(width: 34, height: 34)
+          .frame(width: 30, height: 30)
           .background(.thinMaterial, in: Circle())
-          .padding(5)
+          .padding(4)
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -69,11 +74,11 @@ struct WatchRow<Content: View>: View {
   @Environment(\.orcaPalette) private var palette
 
   var body: some View {
-    HStack(alignment: .center, spacing: 7) {
+    HStack(alignment: .center, spacing: 5) {
       Image(systemName: needsInput ? "exclamationmark.circle.fill" : symbol)
         .font(.footnote.weight(.semibold))
         .foregroundStyle(needsInput ? palette.warning : tint)
-        .frame(width: 22)
+        .frame(width: 16)
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 3) { content }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,7 +89,8 @@ struct WatchRow<Content: View>: View {
           .accessibilityHidden(true)
       }
     }
-    .padding(8)
+    .padding(.vertical, 8)
+    .padding(.horizontal, 7)
     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     .background(palette.card, in: RoundedRectangle(cornerRadius: 13))
     .accessibilityElement(children: .combine)
@@ -237,7 +243,7 @@ struct BotsView: View {
             BotThreadsView(model: model, bot: bot)
           } label: {
             WatchRow(symbol: "sparkle", tint: palette.primary, navigates: true, needsInput: bot.status == "needs-you") {
-              Text(bot.name).font(.footnote.weight(.semibold)).lineLimit(1)
+              Text(bot.name).font(.footnote.weight(.semibold)).lineLimit(2)
               Text("\(botStatus(bot.status)) · \(watchHostName(bot.hostId, snapshot: model.snapshot))")
                 .font(.caption2).foregroundStyle(palette.mutedForeground).lineLimit(1)
               Text(WatchAge.relative(from: bot.updatedAt, now: model.now))

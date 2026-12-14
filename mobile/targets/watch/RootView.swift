@@ -69,6 +69,8 @@ struct RootView: View {
         NavigationStack { UsageView(model: model) }.id(linkVersion).tag(WatchTab.usage)
       }
       .tabViewStyle(.page(indexDisplayMode: showingThread ? .never : .automatic))
+      // Lets the last row scroll clear of the page dots.
+      .contentMargins(.bottom, showingThread ? 0 : 16, for: .scrollContent)
       .environment(\.watchThreadVisibility, { showingThread = $0 })
     }
   }
