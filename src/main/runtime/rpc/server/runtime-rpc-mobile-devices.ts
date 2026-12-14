@@ -241,13 +241,18 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   /** Only a phone's own pairing can enroll its Watch. */
   protected phoneWatchSelf(
     device: Pick<DeviceEntry, 'deviceId' | 'scope'>
-  ): Pick<DeviceSelfRpcContext, 'enrollWatch'> {
+  ): Pick<DeviceSelfRpcContext, 'enrollWatch' | 'unenrollWatch'> {
     return device.scope === 'mobile'
       ? {
           enrollWatch: (params) =>
             enrollPhoneWatch(this.deviceRegistry, this.e2eeKeypair, device.deviceId, params, () =>
               this.announcePairedDevicesChanged()
-            )
+            ),
+          unenrollWatch: () => {
+            this.deviceRegistry?.unenrollWatch(device.deviceId)
+            this.announcePairedDevicesChanged()
+            return { ok: true }
+          }
         }
       : {}
   }

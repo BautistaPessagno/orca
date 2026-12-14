@@ -4,6 +4,7 @@ import {
   AgentPromptListPendingParams,
   AgentPromptRespondParams
 } from '../../../../../shared/rpc-contract/agent-prompt-params'
+import { isWatchClient } from '../../mobile/oneshot/sealed-oneshot-handler'
 import { AgentPromptService } from '../../../agent-prompt/agent-prompt-service'
 import {
   createAgentPromptDirectory,
@@ -36,7 +37,8 @@ export const AGENT_PROMPT_METHODS = [
     handler: (params, ctx) =>
       serviceFor(ctx.runtime).respond({
         ...params,
-        callerKey: structuredCallerFor(ctx).callerKey
+        callerKey: structuredCallerFor(ctx).callerKey,
+        onceOnly: isWatchClient(ctx.clientId)
       })
   })
 ]

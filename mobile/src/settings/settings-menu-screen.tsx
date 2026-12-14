@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
+import { Platform } from 'react-native'
 import { useRouter } from 'expo-router'
+import { OrcaWatchConnectivity } from '../../modules/orca-watch-connectivity/src'
+import { watchGatewayEnabled } from '../watch/watch-gateway-availability'
 import { MobileSettingsSection } from './mobile-settings-menu'
 import { mobileSettingsMenuGroups } from './mobile-settings-menu-items'
 import { SettingsScreen } from './settings-screen-frame'
@@ -30,6 +33,7 @@ export default function SettingsMenuScreen({
     openExternal: (url) => void openExternal(url),
     appearanceValue: appearanceOptions(t).find((option) => option.value === preference)?.label,
     aboutValue,
+    showWatch: watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity),
     t
   })
   return (

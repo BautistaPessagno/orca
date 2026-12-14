@@ -333,7 +333,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcOneshotRoute {
         }
       }
     })
-    mobileSocketWiring.oneshot = (body) => this.sealedOneshot().handle(body)
+    mobileSocketWiring.oneshot = (body) => this.relayOneshot(body)
     this.mobileSocketWiring = mobileSocketWiring
     return mobileSocketWiring
   }

@@ -23,7 +23,7 @@ module.exports = (config) => {
     deploymentTarget: '10.0',
     // Companion id is <phone>.watchkitapp. A leading dot appends to the phone bundle id.
     bundleIdentifier: '.watchkitapp',
-    frameworks: ['Charts', 'SwiftUI', 'WatchConnectivity', 'WatchKit', 'WidgetKit'],
+    frameworks: ['AppIntents', 'Charts', 'SwiftUI', 'WatchConnectivity', 'WatchKit', 'WidgetKit'],
     ...(teamId ? { appleTeamId: teamId } : {}),
     entitlements: {
       'com.apple.security.application-groups': [`group.${bundleId}`]

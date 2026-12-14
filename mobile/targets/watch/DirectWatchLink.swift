@@ -41,7 +41,9 @@ final class DirectWatchLink: @unchecked Sendable {
   }
 
   /// The phone first; only when it is unreachable does a refresh or an answer go to the Mac directly.
-  func send(_ command: WatchCommand, phone: PhoneWatchTransport, base: WatchSnapshot?) async -> WatchReply {
+  func send(
+    _ command: WatchCommand, phone: PhoneWatchTransport, base: @Sendable () -> WatchSnapshot?
+  ) async -> WatchReply {
     let reply = await phone.send(command)
     if reply.ok, currentRoutes().isEmpty {
       enrollWithPhone()

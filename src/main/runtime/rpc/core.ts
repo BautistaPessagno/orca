@@ -66,6 +66,7 @@ export type DeviceSelfRpcContext = {
   exchangePairingTicket(params: ExchangePairingTicketParams): ExchangePairingTicketResult
   /** Present only for a phone's own pairing. */
   enrollWatch?(params: EnrollWatchParams): EnrollWatchResult
+  unenrollWatch?(): { ok: true }
   /** A paired desktop's claimed Orca account; ignored for any other device. */
   declareOrcaAccount(
     account: DeclareOrcaAccountParams['account'],

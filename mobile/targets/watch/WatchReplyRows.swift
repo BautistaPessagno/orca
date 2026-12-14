@@ -41,11 +41,11 @@ struct WatchReplyRows: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(choice.recommended ? palette.warning : palette.foreground)
+                    .foregroundStyle(choice.recommended ? palette.warning : ink(choice))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .background(palette.muted, in: RoundedRectangle(cornerRadius: 12))
+                    .background(fill(choice), in: RoundedRectangle(cornerRadius: 12))
                     .overlay {
                       if choice.recommended {
                         RoundedRectangle(cornerRadius: 12).strokeBorder(palette.warning, lineWidth: 1)
@@ -68,6 +68,23 @@ struct WatchReplyRows: View {
       .padding(6)
       .background(palette.card, in: RoundedRectangle(cornerRadius: 12))
       .privacySensitive()
+    }
+  }
+
+  // Allow and Deny read the same here as in the prompt sheet.
+  private func fill(_ choice: WatchSuggestedReply) -> Color {
+    switch choice.target {
+    case .permission(_, _, .approve): palette.primary
+    case .permission(_, _, .deny): palette.destructive
+    default: palette.muted
+    }
+  }
+
+  private func ink(_ choice: WatchSuggestedReply) -> Color {
+    switch choice.target {
+    case .permission(_, _, .approve): palette.primaryForeground
+    case .permission(_, _, .deny): palette.destructiveForeground
+    default: palette.foreground
     }
   }
 }

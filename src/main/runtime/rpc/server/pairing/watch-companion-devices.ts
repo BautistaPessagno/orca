@@ -14,6 +14,19 @@ function mayEnrollWatch(phone: DeviceEntry, devices: readonly DeviceEntry[]): bo
   )
 }
 
+/** A phone's own row and the bearer row its key was forked from: a Watch enrolled under either is its Watch. */
+export function isWatchOfPhone(
+  device: DeviceEntry,
+  phoneDeviceId: string,
+  devices: readonly DeviceEntry[]
+): boolean {
+  const phone = devices.find((candidate) => candidate.deviceId === phoneDeviceId)
+  return (
+    device.watchOf !== undefined &&
+    (device.watchOf === phoneDeviceId || device.watchOf === phone?.forkedFrom)
+  )
+}
+
 /**
  * One Watch per phone: enrolling again replaces the previous Watch row, so a re-paired or swapped
  * Watch never leaves an old key signing in. The row carries no token, so no WebSocket path accepts it.
@@ -39,22 +52,35 @@ export function planWatchEnrollment(
     watchPublicKeyB64: input.watchPublicKeyB64
   }
   return {
-    nextDevices: [...devices.filter((device) => device.watchOf !== phone.deviceId), entry],
+    nextDevices: [
+      ...devices.filter((device) => !isWatchOfPhone(device, phone.deviceId, devices)),
+      entry
+    ],
     entry
   }
 }
 
-/** The Watch that may sign as `watchId`, while its phone (and that phone's own parents) stay paired. */
+// Why: a Watch row has no expiry of its own, so a phone that stopped connecting retires its Watch.
+const WATCH_PHONE_IDLE_LIMIT_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * The Watch that may sign as `watchId`, while its phone (and that phone's own parents) stay paired
+ * and the phone has connected recently.
+ */
 export function findWatchSigner(
   devices: readonly DeviceEntry[],
-  watchId: string
+  watchId: string,
+  now: number = Date.now()
 ): WatchSigner | null {
   const watch = devices.find((device) => device.deviceId === watchId)
   if (!watch || watch.watchOf === undefined || watch.watchPublicKeyB64 === undefined) {
     return null
   }
   const phone = devices.find((device) => device.deviceId === watch.watchOf)
-  return phone && phone.watchOf === undefined && hasPairedAncestry(watch, devices)
+  return phone &&
+    phone.watchOf === undefined &&
+    now - phone.lastSeenAt <= WATCH_PHONE_IDLE_LIMIT_MS &&
+    hasPairedAncestry(watch, devices)
     ? { ...watch, watchOf: watch.watchOf, watchPublicKeyB64: watch.watchPublicKeyB64 }
     : null
 }

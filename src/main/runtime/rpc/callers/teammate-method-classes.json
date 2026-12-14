@@ -1128,6 +1128,7 @@
     "pairing.getDirectEndpoints",
     "pairing.listDevices",
     "pairing.revokeDevice",
+    "pairing.unenrollWatch",
     "plugins.catalogAdd",
     "plugins.catalogList",
     "plugins.catalogRemove",

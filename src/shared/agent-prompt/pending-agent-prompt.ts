@@ -114,8 +114,16 @@ export function parseAgentPromptId(promptId: string): boolean {
   return parseChatPromptId(promptId) !== null || parseTerminalPromptId(promptId) !== null
 }
 
+// Why: the adapter's own intent outranks a guess from the option's id and label.
+const INTENT_ROLES: Record<string, AgentPromptOptionRole> = {
+  allow_once: 'approve',
+  allow_always: 'approve-always',
+  reject_once: 'deny',
+  reject_always: 'other'
+}
+
 function promptOptions(
-  options: readonly { id: string; label: string }[]
+  options: readonly { id: string; label: string; intent?: string }[]
 ): PendingAgentPrompt['options'] | null {
   const mapped = options.flatMap((option) => {
     const optionId = option.id.trim()
@@ -123,7 +131,13 @@ function promptOptions(
     if (!optionId || !label) {
       return []
     }
-    return [{ optionId, label, role: agentPromptOptionRole(optionId, label) }]
+    const guessed = agentPromptOptionRole(optionId, label)
+    // A standing grant by either reading stays one.
+    const role =
+      guessed === 'approve-always'
+        ? guessed
+        : (option.intent && INTENT_ROLES[option.intent]) || guessed
+    return [{ optionId, label, role }]
   })
   return mapped.length === options.length && mapped.length > 0 ? mapped : null
 }

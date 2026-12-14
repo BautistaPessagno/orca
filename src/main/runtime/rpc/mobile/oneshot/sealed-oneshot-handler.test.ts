@@ -9,8 +9,14 @@ const NOW = 1_800_000_000_000
 const host = nacl.box.keyPair()
 const watch = nacl.sign.keyPair()
 
-function setup() {
-  const dispatch = vi.fn(async () => ({ ok: true as const, result: { prompts: [] } }))
+function setup(answer: (method: string) => unknown = () => ({ prompts: [] })) {
+  const dispatch = vi.fn(async (method: string) => {
+    try {
+      return { ok: true as const, result: answer(method) }
+    } catch {
+      return { ok: false as const, code: 'unavailable', message: 'failed' }
+    }
+  })
   const handler = new SealedOneshotHandler({
     keypair: () => host,
     signer: (kid) =>
@@ -26,7 +32,7 @@ function setup() {
   return { handler, dispatch }
 }
 
-type OneshotBody = { ts: number; rid: string; method: string }
+type OneshotBody = { ts: number; rid: string; method: string; params?: unknown }
 
 async function call(
   handler: SealedOneshotHandler,
@@ -121,5 +127,49 @@ describe('SealedOneshotHandler', () => {
       error: { code: 'forbidden' }
     })
     expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('lets the Watch allow once or deny, and refuses every other permission answer', async () => {
+    let listing: 'ok' | 'fails' = 'ok'
+    const { handler } = setup((method) => {
+      if (method !== 'agentPrompt.listPending') {
+        return { applied: true }
+      }
+      if (listing === 'fails') {
+        throw new Error('listing failed')
+      }
+      return {
+        prompts: [
+          {
+            promptId: 'term:pty:abc',
+            kind: 'permission',
+            options: [
+              { optionId: 'once', role: 'approve' },
+              { optionId: 'always', role: 'approve-always' },
+              { optionId: 'proceed_always', role: 'other' }
+            ]
+          }
+        ]
+      }
+    })
+    let next = 2
+    const respond = (optionId: string, promptId = 'term:pty:abc') => {
+      const rid = `rid-${String(next++).padStart(16, '0')}`
+      return call(handler, {
+        ts: NOW,
+        rid,
+        method: 'agentPrompt.respond',
+        params: { promptId, optionId, clientOperationId: rid }
+      })
+    }
+
+    expect(await respond('always')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+    // A standing option the role heuristic did not recognise.
+    expect(await respond('proceed_always')).toMatchObject({ ok: false })
+    // A prompt already answered is left to the service, which replays or reports it gone.
+    expect(await respond('always', 'term:pty:gone')).toMatchObject({ ok: true })
+    expect(await respond('once')).toMatchObject({ ok: true, result: { applied: true } })
+    listing = 'fails'
+    expect(await respond('once')).toMatchObject({ ok: false })
   })
 })

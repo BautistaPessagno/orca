@@ -8,6 +8,7 @@ import {
   Shield,
   SunMoon,
   Terminal,
+  Watch,
   Wrench
 } from 'lucide-react-native'
 import type { MobileSettingsMenuItem } from './mobile-settings-menu'
@@ -19,12 +20,14 @@ export function mobileSettingsMenuGroups({
   openExternal,
   appearanceValue,
   aboutValue,
+  showWatch,
   t
 }: {
   push: (route: string) => void
   openExternal: (url: string) => void
   appearanceValue?: string
   aboutValue?: string
+  showWatch?: boolean
   t: Translate
 }): [MobileSettingsMenuItem[], MobileSettingsMenuItem[], MobileSettingsMenuItem[]] {
   return [
@@ -67,7 +70,17 @@ export function mobileSettingsMenuGroups({
         label: t('settings.menuItems.browser', 'Browser'),
         icon: Globe,
         onPress: () => push('/browser-settings')
-      }
+      },
+      ...(showWatch
+        ? [
+            {
+              id: 'watch',
+              label: t('settings.menuItems.watch', 'Apple Watch'),
+              icon: Watch,
+              onPress: () => push('/watch-settings')
+            }
+          ]
+        : [])
     ],
     [
       {
