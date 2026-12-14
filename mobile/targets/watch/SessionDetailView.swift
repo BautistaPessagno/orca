@@ -17,6 +17,7 @@ struct SessionDetailView: View {
   @State private var newestSeen = false
   @State private var resumeBefore: String?
   @State private var preserveAnchor: String?
+  @AppStorage(SiriChat.storageKey, store: WatchAppGroup.defaults()) private var siriChat = ""
 
   private var replies: [WatchThreadReply] {
     sessionKey.flatMap { model.threadReplies[$0] } ?? []
@@ -117,6 +118,17 @@ struct SessionDetailView: View {
     }
   }
 
+  private func siriButton(_ session: WatchSession) -> some View {
+    let current = SiriChat.resolve(model.snapshot, pinned: siriChat)?.key == session.key
+    return Button { siriChat = session.key } label: {
+      Label(current ? "Siri sends here" : "Use with Siri", systemImage: current ? "checkmark" : "mic")
+        .font(.caption2)
+        .foregroundStyle(palette.mutedForeground)
+    }
+    .buttonStyle(.plain)
+    .disabled(current)
+  }
+
   private func transcript(_ session: WatchSession) -> some View {
     ScrollViewReader { reader in
       ScrollView {
@@ -138,6 +150,9 @@ struct SessionDetailView: View {
           }
           .accessibilityElement(children: .combine)
           .padding(.top, 12)
+          if session.canSend {
+            siriButton(session)
+          }
           if let before = thread.before {
             Button("Older messages") { Task { await load(before: before) } }
               .font(.caption)

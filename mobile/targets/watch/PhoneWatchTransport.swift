@@ -2,6 +2,9 @@ import Foundation
 import WatchConnectivity
 
 final class PhoneWatchTransport: NSObject, WCSessionDelegate {
+  // One delegate per process, shared by the app and the Siri intent.
+  static let shared = PhoneWatchTransport()
+
   var onSnapshot: (@MainActor (WatchSnapshot) -> Void)?
   var onSetupIssue: (@MainActor (WatchPhoneIssue?) -> Void)?
 
@@ -12,6 +15,19 @@ final class PhoneWatchTransport: NSObject, WCSessionDelegate {
     let session = WCSession.default
     session.delegate = self
     session.activate()
+  }
+
+  /// Siri can launch the app without UI; wait briefly for WCSession before sending.
+  func ready() async {
+    guard WCSession.isSupported() else {
+      return
+    }
+    if WCSession.default.activationState != .activated {
+      activate()
+    }
+    for _ in 0..<30 where WCSession.default.activationState != .activated {
+      try? await Task.sleep(nanoseconds: 100_000_000)
+    }
   }
 
   func send(_ command: WatchCommand) async -> WatchReply {

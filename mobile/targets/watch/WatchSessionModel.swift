@@ -86,7 +86,7 @@ final class WatchSessionModel: ObservableObject {
     #endif
     if watchUsesPhoneTransport(launch, release: releaseBuild) {
       let cache = WatchSnapshotCache(defaults: WatchAppGroup.defaults())
-      let phone = PhoneWatchTransport()
+      let phone = PhoneWatchTransport.shared
       let model = WatchSessionModel(
         launch: launch,
         snapshot: cache.read(),
